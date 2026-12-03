@@ -87,11 +87,11 @@ Measured live on CachyOS + Niri (`WAYLAND_DISPLAY=wayland-1`, zero XWayland):
 Klio Pad is the **K** in **K·A·R·E·L·I** — a suite of zero-bloat native desktop tools sharing one visual language: warm neutral grays, a 1 px hairline instead of heavy chrome, lucide-style stroked icons on a 24 grid, a red accent (the caret, the danger hover), and [Archivo](https://github.com/Omnibus-Type/Archivo) Medium for interface text.
 
 - **K — Klio Pad** (`klio`) — Instant native notepad & sticky notes *(this repo)*
-- **A — [Argus Snap](https://github.com/Aitemaa/Kapix)** (`argus`) — Instant screenshot, annotation & OCR
-- **R — [Rhea Reel](https://github.com/Aitemaa/Karec)** (`rhea`) — Instant native replay & game clip recorder
-- **E — [Enki Darkroom](https://github.com/Aitemaa/Kalab)** (`enki`) — Instant native non-destructive photo editor
-- **L — [Lyra Audio](https://github.com/Aitemaa/Kavox)** (`lyra`) — Free native soundboard & voice changer
-- **I — [Iris Loupe](https://github.com/Aitemaa/Kalux)** (`iris`) — Instant native image viewer
+- **A — [Argus Snap](https://github.com/Aitemaa/Argus)** (`argus`) — Instant screenshot, annotation & OCR
+- **R — [Rhea Reel](https://github.com/Aitemaa/Rhea)** (`rhea`) — Instant native replay & game clip recorder
+- **E — [Enki Darkroom](https://github.com/Aitemaa/Enki)** (`enki`) — Instant native non-destructive photo editor
+- **L — [Lyra Audio](https://github.com/Aitemaa/Lyra)** (`lyra`) — Free native soundboard & voice changer
+- **I — [Iris Loupe](https://github.com/Aitemaa/Iris)** (`iris`) — Instant native image viewer
 
 In Klio Pad:
 
@@ -179,7 +179,7 @@ cd packaging/arch && makepkg -si
 
 ### Windows
 
-Download `klio-<version>-windows-x64-setup.exe` from the [Releases](https://github.com/Aitemaa/Kadex/releases) page and run it. No admin rights are needed: it installs for your user into `%LOCALAPPDATA%\Programs\Klio Pad`. Choose "for all users" on the first page to install into Program Files instead. It adds:
+Download `klio-<version>-windows-x64-setup.exe` from the [Releases](https://github.com/Aitemaa/Klio/releases) page and run it. No admin rights are needed: it installs for your user into `%LOCALAPPDATA%\Programs\Klio Pad`. Choose "for all users" on the first page to install into Program Files instead. It adds:
 
 - a Start menu entry, so Klio Pad shows up in Windows search
 - optional: a desktop shortcut, starting at sign-in (keeps `Ctrl+Alt+N` ready), and an "Open with" entry for `.txt`, `.md`, and `.log` files

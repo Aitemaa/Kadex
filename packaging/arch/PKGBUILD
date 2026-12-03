@@ -1,10 +1,10 @@
-# Maintainer: Ignatius Karel <https://github.com/Aitemaa/Kadex>
+# Maintainer: Ignatius Karel <https://github.com/Aitemaa/Klio>
 pkgname=klio
 pkgver=0.1.2
 pkgrel=1
 pkgdesc="Klio Pad — ultra-lean native Rust Notepad & Sticky Notes for Wayland/Niri (wl_shm + Pango/Cairo)"
 arch=('x86_64')
-url="https://github.com/Aitemaa/Kadex"
+url="https://github.com/Aitemaa/Klio"
 license=('MIT')
 depends=('wayland' 'libxkbcommon' 'pango' 'cairo' 'glib2' 'fontconfig')
 makedepends=('rust' 'cargo' 'pkgconf' 'wayland')
