@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="Kadex: native notepad and sticky notes" width="100%">
+  <img src="assets/banner.svg" alt="Klio Pad: native notepad and sticky notes" width="100%">
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
 
 ---
 
-**Kadex** (*Ka* from Karel + *codex*, Latin for notebook) is a single-binary, zero-bloat, native Rust **Notepad & Sticky Notes** app built for **Linux (Wayland / Niri)** and **Windows**.
+**Klio Pad** *(CLI: `klio`, formerly Kadex — named after Clio, Muse of chronicles & writing, **K** in the **K·A·R·E·L·I** suite)* is a single-binary, zero-bloat, native Rust **Notepad & Sticky Notes** app built for **Linux (Wayland / Niri)** and **Windows**.
 
 No Electron. No WebView2. No XWayland. No GPU context. Pure native OS rendering with a shared zero-dependency Rust core.
 
@@ -32,7 +32,7 @@ No Electron. No WebView2. No XWayland. No GPU context. Pure native OS rendering 
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/sticky-dark.png" alt="Six Kadex sticky notes in dark mode, one per palette: Graphite, Amber, Sage, Cobalt, Rose and Iris" width="100%">
+  <img src="docs/screenshots/sticky-dark.png" alt="Six Klio Pad sticky notes in dark mode, one per palette: Graphite, Amber, Sage, Cobalt, Rose and Iris" width="100%">
 </p>
 
 <p align="center">
@@ -50,7 +50,7 @@ No Electron. No WebView2. No XWayland. No GPU context. Pure native OS rendering 
   </tr>
 </table>
 
-<sub>Rendered offscreen by Kadex's own Cairo/Pango drawing code (<code>KADEX_SNAPSHOT_DIR=out cargo test -p kadex-platform-wl snapshots</code>).</sub>
+<sub>Rendered offscreen by Klio Pad's own Cairo/Pango drawing code (<code>KLIO_SNAPSHOT_DIR=out cargo test -p klio-platform-wl snapshots</code>).</sub>
 
 ---
 
@@ -63,7 +63,7 @@ Measured live on CachyOS + Niri (`WAYLAND_DISPLAY=wayland-1`, zero XWayland):
 | **Private Dirty RAM (1 sticky note)** | **5.0 MB** (`4.3 MB` anon) | ≤ 10 MB *(stretch ≤ 5 MB)* |
 | **Private Dirty RAM (5 sticky notes)** | **12.6 MB** *(untiled)* / **~9 MB** *(360×320 floating)* | ≤ 16 MB |
 | **Cold Start to Ready** | **21 ms** | < 25 ms |
-| **IPC `kadex toggle` Latency** | **14 ms** | < 15 ms |
+| **IPC `klio toggle` Latency** | **14 ms** | < 15 ms |
 | **Idle CPU Usage** | **0.0%** (`0` ticks / sec in `poll()`) | 0.0% |
 | **Binary Size (stable Rust, stripped)** | **~517 KB** *(incl. ~24 KB embedded UI font; ~170 KB with nightly `-Z build-std` before the font was added)* | ≤ 350 KB / ≤ 200 KB |
 
@@ -72,23 +72,32 @@ Measured live on CachyOS + Niri (`WAYLAND_DISPLAY=wayland-1`, zero XWayland):
 ## Features
 
 - **Dual Mode:**
-  - **Sticky Mode** (`app_id: kadex.sticky`): Compact 28 px header bar with 6 curated dark/light palettes, lucide-style icon buttons (new note, archive, pin on Windows, hide), the note's first line as title, drag-to-move, and crash-safe debounced auto-save (500 ms + immediate flush on focus loss and `SIGTERM`/`SIGINT`/`WM_ENDSESSION`).
-  - **File Mode** (`app_id: kadex.editor`): Tiles natively in Niri columns (respects `prefer-no-csd`), preserves UTF-8 / UTF-8 BOM / UTF-16 LE/BE and `LF`/`CRLF`, dirty `*` title indicator, and bottom status bar (`Ln/Col`, encoding, EOL, wrap, zoom).
-  - **Overlay Scratchpad** (`kadex overlay`): Centered Wayland `zwlr_layer_shell_v1` top-layer scratchpad floating above all Niri workspaces, drawn as a rounded panel with a soft shadow; dismisses on `Esc`.
+  - **Sticky Mode** (`app_id: klio.sticky`): Compact 28 px header bar with 6 curated dark/light palettes, lucide-style icon buttons (new note, archive, pin on Windows, hide), the note's first line as title, drag-to-move, and crash-safe debounced auto-save (500 ms + immediate flush on focus loss and `SIGTERM`/`SIGINT`/`WM_ENDSESSION`).
+  - **File Mode** (`app_id: klio.editor`): Tiles natively in Niri columns (respects `prefer-no-csd`), preserves UTF-8 / UTF-8 BOM / UTF-16 LE/BE and `LF`/`CRLF`, dirty `*` title indicator, and bottom status bar (`Ln/Col`, encoding, EOL, wrap, zoom).
+  - **Overlay Scratchpad** (`klio overlay`): Centered Wayland `zwlr_layer_shell_v1` top-layer scratchpad floating above all Niri workspaces, drawn as a rounded panel with a soft shadow; dismisses on `Esc`.
 - **Editor Essentials:**
   - Full Unicode / UTF-8 + IME (`zwp_text_input_v3`), multi-level Undo/Redo (`Ctrl+Z`/`Ctrl+Y`), Find & Replace (`Ctrl+F`/`Ctrl+H`, `F3`/`Shift+F3`), Word Wrap (`Alt+Z`), Font Zoom (`Ctrl+=`/`-`/`0` & `Ctrl+Wheel`), Clipboard + Wayland Primary Selection (middle-click paste), Per-Monitor Fractional DPI (`wp_fractional_scale_v1` + `wp_viewporter` / Win32 DPI v2), Markdown checkbox toggle (`Ctrl+Enter` toggles `- [ ] ` ↔ `- [x] `).
   - Smooth handling of large (5 MB+) `.log` files via windowed viewport slicing.
-- **Portable Mode:** Drop an empty `portable.ini` next to the `kadex` binary to store `config.ini`, `state.ini`, and `notes/` beside the executable.
+- **Portable Mode:** Drop an empty `portable.ini` next to the `klio` binary to store `config.ini`, `state.ini`, and `notes/` beside the executable.
 
 ---
 
-## Design
+## Design & the K·A·R·E·L·I Suite
 
-Kadex shares its look with [Kavox](https://github.com/Aitemaa/Kavox) and [Kapix](https://github.com/Aitemaa/Kapix): warm neutral grays, a 1 px hairline instead of heavy chrome, lucide-style stroked icons on a 24 grid, a red accent (the caret, the danger hover) and [Archivo](https://github.com/Omnibus-Type/Archivo) Medium for the interface text.
+Klio Pad is the **K** in **K·A·R·E·L·I** — a suite of zero-bloat native desktop tools sharing one visual language: warm neutral grays, a 1 px hairline instead of heavy chrome, lucide-style stroked icons on a 24 grid, a red accent (the caret, the danger hover), and [Archivo](https://github.com/Omnibus-Type/Archivo) Medium for interface text.
 
-- **Palettes:** six, each in a dark and a light variant, selectable from the dots in the sticky header: **Graphite** (the Kavox neutrals verbatim), **Amber**, **Sage**, **Cobalt**, **Rose** and **Iris** (the same lightness steps with a faint hue wash, so text contrast is identical in every palette).
+- **K — Klio Pad** (`klio`) — Instant native notepad & sticky notes *(this repo)*
+- **A — [Argus Snap](https://github.com/Aitemaa/Kapix)** (`argus`) — Instant screenshot, annotation & OCR
+- **R — [Rhea Reel](https://github.com/Aitemaa/Karec)** (`rhea`) — Instant native replay & game clip recorder
+- **E — [Enki Darkroom](https://github.com/Aitemaa/Kalab)** (`enki`) — Instant native non-destructive photo editor
+- **L — [Lyra Audio](https://github.com/Aitemaa/Kavox)** (`lyra`) — Free native soundboard & voice changer
+- **I — [Iris Loupe](https://github.com/Aitemaa/Kalux)** (`iris`) — Instant native image viewer
+
+In Klio Pad:
+
+- **Palettes:** six, each in a dark and a light variant, selectable from the dots in the sticky header: **Graphite** (the suite neutral tokens verbatim), **Amber**, **Sage**, **Cobalt**, **Rose** and **Iris** (the same lightness steps with a faint hue wash, so text contrast is identical in every palette).
 - **Text:** your note text keeps the font from `config.ini` (`font_family`, `font_size`; monospace by default, Consolas on Windows). Only the chrome (header title, find bar, status bar) uses Archivo.
-- **Caret and selection:** the text caret is Kavox red in every palette; the selection is the palette's `lit` colour at low alpha.
+- **Caret and selection:** the text caret is suite red in every palette; the selection is the palette's `lit` colour at low alpha.
 - **Windows:** the title bar follows the theme (dark mode, plus caption and border colours on Windows 11). RichEdit offers no API for the caret or selection colour, so those stay the system's.
 
 ---
@@ -96,26 +105,26 @@ Kadex shares its look with [Kavox](https://github.com/Aitemaa/Kavox) and [Kapix]
 ## CLI & IPC Commands
 
 ```sh
-kadex                  # Show sticky notes (or create one)
-kadex path/to/file.txt # Open a file in File Mode
-kadex new              # Spawn a new sticky note
-kadex toggle           # Show / hide all sticky notes
-kadex hide             # Hide all sticky notes
-kadex list             # Print `id<TAB>first line` (pipe into fuzzel/rofi)
-kadex open <id>        # Open / focus a sticky note by ID
-kadex overlay          # Toggle layer-shell overlay scratchpad
-kadex quit             # Flush all notes atomically and stop daemon
+klio                  # Show sticky notes (or create one)
+klio path/to/file.txt # Open a file in File Mode
+klio new              # Spawn a new sticky note
+klio toggle           # Show / hide all sticky notes
+klio hide             # Hide all sticky notes
+klio list             # Print `id<TAB>first line` (pipe into fuzzel/rofi)
+klio open <id>        # Open / focus a sticky note by ID
+klio overlay          # Toggle layer-shell overlay scratchpad
+klio quit             # Flush all notes atomically and stop daemon
 ```
 
 ---
 
 ## Niri Integration
 
-See [`packaging/niri/kadex.kdl`](packaging/niri/kadex.kdl):
+See [`packaging/niri/klio.kdl`](packaging/niri/klio.kdl):
 
 ```kdl
 window-rule {
-    match app-id=r#"^kadex\.sticky$"#
+    match app-id=r#"^klio\.sticky$"#
     open-floating true
     default-column-width { fixed 360; }
     default-window-height { fixed 320; }
@@ -123,15 +132,15 @@ window-rule {
 }
 
 window-rule {
-    match app-id=r#"^kadex\.editor$"#
+    match app-id=r#"^klio\.editor$"#
     open-floating false
 }
 
 binds {
-    Mod+Shift+N { spawn "kadex" "toggle"; }
-    Mod+Alt+N   { spawn "kadex" "new"; }
-    Mod+Ctrl+N  { spawn "kadex" "overlay"; }
-    Mod+Shift+K { spawn "sh" "-c" "id=$(kadex list | fuzzel --dmenu --prompt='Kadex> ' | cut -f1); [ -n \"$id\" ] && kadex open \"$id\""; }
+    Mod+Shift+N { spawn "klio" "toggle"; }
+    Mod+Alt+N   { spawn "klio" "new"; }
+    Mod+Ctrl+N  { spawn "klio" "overlay"; }
+    Mod+Shift+K { spawn "sh" "-c" "id=$(klio list | fuzzel --dmenu --prompt='Klio> ' | cut -f1); [ -n \"$id\" ] && klio open \"$id\""; }
 }
 ```
 
@@ -146,7 +155,7 @@ Dependencies (already installed on standard Wayland desktops):
 
 ```sh
 cargo build --release
-# Binary: target/release/kadex
+# Binary: target/release/klio
 ```
 
 Ultra-lean binary (~170 KB) using nightly `build-std`:
@@ -170,13 +179,13 @@ cd packaging/arch && makepkg -si
 
 ### Windows
 
-Download `kadex-<version>-windows-x64-setup.exe` from the [Releases](https://github.com/Aitemaa/Kadex/releases) page and run it. No admin rights are needed: it installs for your user into `%LOCALAPPDATA%\Programs\Kadex`. Choose "for all users" on the first page to install into Program Files instead. It adds:
+Download `klio-<version>-windows-x64-setup.exe` from the [Releases](https://github.com/Aitemaa/Kadex/releases) page and run it. No admin rights are needed: it installs for your user into `%LOCALAPPDATA%\Programs\Klio Pad`. Choose "for all users" on the first page to install into Program Files instead. It adds:
 
-- a Start menu entry, so Kadex shows up in Windows search
+- a Start menu entry, so Klio Pad shows up in Windows search
 - optional: a desktop shortcut, starting at sign-in (keeps `Ctrl+Alt+N` ready), and an "Open with" entry for `.txt`, `.md`, and `.log` files
-- an uninstaller in **Settings → Apps**. Uninstalling never deletes your notes in `%APPDATA%\kadex`.
+- an uninstaller in **Settings → Apps**. Uninstalling never deletes your notes in `%APPDATA%\klio`.
 
-The plain `kadex.exe` and a portable zip are attached to each release as well. To build it yourself:
+The plain `klio.exe` and a portable zip are attached to each release as well. To build it yourself:
 
 ```sh
 cargo build --release --target x86_64-pc-windows-msvc
@@ -205,11 +214,11 @@ cargo build --release --target x86_64-pc-windows-msvc
 
 | Purpose | Linux (XDG) | Windows |
 | :--- | :--- | :--- |
-| Config | `$XDG_CONFIG_HOME/kadex/config.ini` | `%APPDATA%\kadex\config.ini` |
-| Notes | `$XDG_DATA_HOME/kadex/notes/*.txt` | `%APPDATA%\kadex\notes\*.txt` |
-| Archive | `$XDG_DATA_HOME/kadex/notes/archive/` | `%APPDATA%\kadex\notes\archive\` |
-| State | `$XDG_STATE_HOME/kadex/state.ini` | `%APPDATA%\kadex\state.ini` |
-| IPC | `$XDG_RUNTIME_DIR/kadex.sock` | Named Mutex + `WM_COPYDATA` |
+| Config | `$XDG_CONFIG_HOME/klio/config.ini` | `%APPDATA%\klio\config.ini` |
+| Notes | `$XDG_DATA_HOME/klio/notes/*.txt` | `%APPDATA%\klio\notes\*.txt` |
+| Archive | `$XDG_DATA_HOME/klio/notes/archive/` | `%APPDATA%\klio\notes\archive\` |
+| State | `$XDG_STATE_HOME/klio/state.ini` | `%APPDATA%\klio\state.ini` |
+| IPC | `$XDG_RUNTIME_DIR/klio.sock` | Named Mutex + `WM_COPYDATA` |
 
 ---
 

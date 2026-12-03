@@ -1,12 +1,12 @@
 //! Anti-aliased vector chrome for the sticky header, drawn with GDI+ (the flat API in `gdiplus.dll`,
-//! present on every Windows version). The icon geometry comes from `kadex_core::icons`, so it is the
+//! present on every Windows version). The icon geometry comes from `klio_core::icons`, so it is the
 //! same lucide-style data the Wayland frontend strokes with Cairo.
 
 #![cfg(target_os = "windows")]
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use kadex_core::icons::{Icon, Seg, GRID, STROKE};
+use klio_core::icons::{Icon, Seg, GRID, STROKE};
 use windows_sys::Win32::Graphics::Gdi::HDC;
 use windows_sys::Win32::Graphics::GdiPlus::{
     DashCapRound, FillModeAlternate, GdipAddPathArc, GdipAddPathBezier, GdipAddPathLine,

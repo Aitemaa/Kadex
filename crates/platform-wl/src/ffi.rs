@@ -3,31 +3,31 @@
 use std::ffi::{c_char, c_double, c_int, c_void};
 
 #[repr(C)]
-pub struct KdxApp {
+pub struct KlioApp {
     _opaque: [u8; 0],
 }
 
 #[repr(C)]
-pub struct KdxWin {
+pub struct KlioWin {
     _opaque: [u8; 0],
 }
 
 #[repr(C)]
-pub struct KdxLayout {
+pub struct KlioLayout {
     _opaque: [u8; 0],
 }
 
-pub const KDX_WIN_XDG: c_int = 0;
-pub const KDX_WIN_LAYER_OVERLAY: c_int = 1;
+pub const KLIO_WIN_XDG: c_int = 0;
+pub const KLIO_WIN_LAYER_OVERLAY: c_int = 1;
 
-pub const KDX_MOD_SHIFT: u32 = 1 << 0;
-pub const KDX_MOD_CTRL: u32 = 1 << 1;
-pub const KDX_MOD_ALT: u32 = 1 << 2;
-pub const KDX_MOD_SUPER: u32 = 1 << 3;
+pub const KLIO_MOD_SHIFT: u32 = 1 << 0;
+pub const KLIO_MOD_CTRL: u32 = 1 << 1;
+pub const KLIO_MOD_ALT: u32 = 1 << 2;
+pub const KLIO_MOD_SUPER: u32 = 1 << 3;
 
-pub const KDX_CURSOR_DEFAULT: c_int = 0;
-pub const KDX_CURSOR_TEXT: c_int = 1;
-pub const KDX_CURSOR_POINTER: c_int = 2;
+pub const KLIO_CURSOR_DEFAULT: c_int = 0;
+pub const KLIO_CURSOR_TEXT: c_int = 1;
+pub const KLIO_CURSOR_POINTER: c_int = 2;
 
 // Linux input button codes (linux/input-event-codes.h)
 pub const BTN_LEFT: u32 = 0x110;
@@ -52,7 +52,7 @@ pub const XKB_KEY_KP_ENTER: u32 = 0xff8d;
 pub const XKB_KEY_F3: u32 = 0xffc0;
 
 #[repr(C)]
-pub struct KdxCallbacks {
+pub struct KlioCallbacks {
     pub userdata: *mut c_void,
     pub on_configure: Option<extern "C" fn(*mut c_void, u64, i32, i32, u32)>,
     pub on_close: Option<extern "C" fn(*mut c_void, u64)>,
@@ -67,7 +67,7 @@ pub struct KdxCallbacks {
 }
 
 #[repr(C)]
-pub struct KdxCanvas {
+pub struct KlioCanvas {
     pub cr: *mut c_void,
     pub width: i32,
     pub height: i32,
@@ -75,38 +75,39 @@ pub struct KdxCanvas {
 }
 
 extern "C" {
-    pub fn kdx_app_new(cbs: *const KdxCallbacks) -> *mut KdxApp;
-    pub fn kdx_app_destroy(app: *mut KdxApp);
-    pub fn kdx_app_get_fd(app: *mut KdxApp) -> c_int;
-    pub fn kdx_app_prepare_read(app: *mut KdxApp) -> c_int;
-    pub fn kdx_app_read_events(app: *mut KdxApp) -> c_int;
-    pub fn kdx_app_cancel_read(app: *mut KdxApp);
-    pub fn kdx_app_dispatch_pending(app: *mut KdxApp) -> c_int;
-    pub fn kdx_app_flush(app: *mut KdxApp) -> c_int;
-    pub fn kdx_app_has_layer_shell(app: *mut KdxApp) -> bool;
+    pub fn klio_app_new(cbs: *const KlioCallbacks) -> *mut KlioApp;
+    pub fn klio_app_destroy(app: *mut KlioApp);
+    pub fn klio_app_get_fd(app: *mut KlioApp) -> c_int;
+    pub fn klio_app_prepare_read(app: *mut KlioApp) -> c_int;
+    pub fn klio_app_read_events(app: *mut KlioApp) -> c_int;
+    pub fn klio_app_cancel_read(app: *mut KlioApp);
+    pub fn klio_app_dispatch_pending(app: *mut KlioApp) -> c_int;
+    pub fn klio_app_flush(app: *mut KlioApp) -> c_int;
+    pub fn klio_app_has_layer_shell(app: *mut KlioApp) -> bool;
 
-    pub fn kdx_win_create(
-        app: *mut KdxApp,
+    pub fn klio_win_create(
+        app: *mut KlioApp,
         win_id: u64,
         kind: c_int,
         app_id: *const c_char,
         title: *const c_char,
         width: i32,
         height: i32,
-    ) -> *mut KdxWin;
-    pub fn kdx_win_destroy(win: *mut KdxWin);
-    pub fn kdx_win_set_title(win: *mut KdxWin, title: *const c_char);
-    pub fn kdx_win_start_move(win: *mut KdxWin);
-    pub fn kdx_win_set_cursor(app: *mut KdxApp, cursor_kind: c_int);
+    ) -> *mut KlioWin;
+    pub fn klio_win_destroy(win: *mut KlioWin);
+    pub fn klio_win_set_title(win: *mut KlioWin, title: *const c_char);
+    pub fn klio_win_start_move(win: *mut KlioWin);
+    pub fn klio_win_set_cursor(app: *mut KlioApp, cursor_kind: c_int);
 
-    pub fn kdx_clipboard_set(app: *mut KdxApp, utf8: *const c_char, len: usize, primary: bool);
-    pub fn kdx_clipboard_get(app: *mut KdxApp, primary: bool, out_len: *mut usize) -> *mut c_char;
-    pub fn kdx_free_bytes(ptr: *mut c_char);
+    pub fn klio_clipboard_set(app: *mut KlioApp, utf8: *const c_char, len: usize, primary: bool);
+    pub fn klio_clipboard_get(app: *mut KlioApp, primary: bool, out_len: *mut usize)
+        -> *mut c_char;
+    pub fn klio_free_bytes(ptr: *mut c_char);
 
-    pub fn kdx_win_begin_paint(win: *mut KdxWin, out_canvas: *mut KdxCanvas) -> bool;
-    pub fn kdx_win_end_paint(win: *mut KdxWin, canvas: *mut KdxCanvas);
+    pub fn klio_win_begin_paint(win: *mut KlioWin, out_canvas: *mut KlioCanvas) -> bool;
+    pub fn klio_win_end_paint(win: *mut KlioWin, canvas: *mut KlioCanvas);
 
-    pub fn kdx_draw_rect(
+    pub fn klio_draw_rect(
         cr: *mut c_void,
         x: c_double,
         y: c_double,
@@ -115,7 +116,7 @@ extern "C" {
         rgb: u32,
         alpha: c_double,
     );
-    pub fn kdx_draw_round_rect(
+    pub fn klio_draw_round_rect(
         cr: *mut c_void,
         x: c_double,
         y: c_double,
@@ -125,7 +126,7 @@ extern "C" {
         rgb: u32,
         alpha: c_double,
     );
-    pub fn kdx_draw_circle(
+    pub fn klio_draw_circle(
         cr: *mut c_void,
         cx: c_double,
         cy: c_double,
@@ -133,7 +134,7 @@ extern "C" {
         rgb: u32,
         alpha: c_double,
     );
-    pub fn kdx_draw_line(
+    pub fn klio_draw_line(
         cr: *mut c_void,
         x1: c_double,
         y1: c_double,
@@ -143,12 +144,12 @@ extern "C" {
         rgb: u32,
         alpha: c_double,
     );
-    pub fn kdx_clip_rect(cr: *mut c_void, x: c_double, y: c_double, w: c_double, h: c_double);
-    pub fn kdx_save(cr: *mut c_void);
-    pub fn kdx_restore(cr: *mut c_void);
-    pub fn kdx_translate(cr: *mut c_void, tx: c_double, ty: c_double);
-    pub fn kdx_scale(cr: *mut c_void, sx: c_double, sy: c_double);
-    pub fn kdx_stroke_round_rect(
+    pub fn klio_clip_rect(cr: *mut c_void, x: c_double, y: c_double, w: c_double, h: c_double);
+    pub fn klio_save(cr: *mut c_void);
+    pub fn klio_restore(cr: *mut c_void);
+    pub fn klio_translate(cr: *mut c_void, tx: c_double, ty: c_double);
+    pub fn klio_scale(cr: *mut c_void, sx: c_double, sy: c_double);
+    pub fn klio_stroke_round_rect(
         cr: *mut c_void,
         x: c_double,
         y: c_double,
@@ -159,7 +160,7 @@ extern "C" {
         rgb: u32,
         alpha: c_double,
     );
-    pub fn kdx_clip_round_rect(
+    pub fn klio_clip_round_rect(
         cr: *mut c_void,
         x: c_double,
         y: c_double,
@@ -167,7 +168,7 @@ extern "C" {
         h: c_double,
         r: c_double,
     );
-    pub fn kdx_stroke_circle(
+    pub fn klio_stroke_circle(
         cr: *mut c_void,
         cx: c_double,
         cy: c_double,
@@ -176,10 +177,10 @@ extern "C" {
         rgb: u32,
         alpha: c_double,
     );
-    pub fn kdx_path_begin(cr: *mut c_void);
-    pub fn kdx_path_move(cr: *mut c_void, x: c_double, y: c_double);
-    pub fn kdx_path_line(cr: *mut c_void, x: c_double, y: c_double);
-    pub fn kdx_path_curve(
+    pub fn klio_path_begin(cr: *mut c_void);
+    pub fn klio_path_move(cr: *mut c_void, x: c_double, y: c_double);
+    pub fn klio_path_line(cr: *mut c_void, x: c_double, y: c_double);
+    pub fn klio_path_curve(
         cr: *mut c_void,
         x1: c_double,
         y1: c_double,
@@ -188,40 +189,44 @@ extern "C" {
         x3: c_double,
         y3: c_double,
     );
-    pub fn kdx_path_close(cr: *mut c_void);
-    pub fn kdx_path_stroke(cr: *mut c_void, lw: c_double, rgb: u32, alpha: c_double);
-    pub fn kdx_font_register(path: *const c_char) -> bool;
+    pub fn klio_path_close(cr: *mut c_void);
+    pub fn klio_path_stroke(cr: *mut c_void, lw: c_double, rgb: u32, alpha: c_double);
+    pub fn klio_font_register(path: *const c_char) -> bool;
 
-    pub fn kdx_layout_new(
+    pub fn klio_layout_new(
         cr: *mut c_void,
         font_family: *const c_char,
         font_size_pt: c_double,
         text: *const c_char,
         text_len: usize,
         wrap_width_px: i32,
-    ) -> *mut KdxLayout;
-    pub fn kdx_layout_free(layout: *mut KdxLayout);
-    pub fn kdx_layout_set_subpixel(layout: *mut KdxLayout);
-    pub fn kdx_layout_get_size(layout: *mut KdxLayout, out_w: *mut c_double, out_h: *mut c_double);
-    pub fn kdx_layout_draw(
+    ) -> *mut KlioLayout;
+    pub fn klio_layout_free(layout: *mut KlioLayout);
+    pub fn klio_layout_set_subpixel(layout: *mut KlioLayout);
+    pub fn klio_layout_get_size(
+        layout: *mut KlioLayout,
+        out_w: *mut c_double,
+        out_h: *mut c_double,
+    );
+    pub fn klio_layout_draw(
         cr: *mut c_void,
-        layout: *mut KdxLayout,
+        layout: *mut KlioLayout,
         x: c_double,
         y: c_double,
         rgb: u32,
         alpha: c_double,
     );
-    pub fn kdx_layout_index_to_pos(
-        layout: *mut KdxLayout,
+    pub fn klio_layout_index_to_pos(
+        layout: *mut KlioLayout,
         byte_idx: c_int,
         out_x: *mut c_double,
         out_y: *mut c_double,
         out_h: *mut c_double,
     );
-    pub fn kdx_layout_xy_to_index(layout: *mut KdxLayout, x: c_double, y: c_double) -> c_int;
-    pub fn kdx_layout_draw_selection(
+    pub fn klio_layout_xy_to_index(layout: *mut KlioLayout, x: c_double, y: c_double) -> c_int;
+    pub fn klio_layout_draw_selection(
         cr: *mut c_void,
-        layout: *mut KdxLayout,
+        layout: *mut KlioLayout,
         ox: c_double,
         oy: c_double,
         start_byte: c_int,
@@ -229,7 +234,7 @@ extern "C" {
         rgb: u32,
         alpha: c_double,
     );
-    pub fn kdx_hit_test(
+    pub fn klio_hit_test(
         font_family: *const c_char,
         font_size_pt: c_double,
         text: *const c_char,
@@ -238,7 +243,8 @@ extern "C" {
         x: c_double,
         y: c_double,
     ) -> c_int;
-    pub fn kdx_measure_line_height(font_family: *const c_char, font_size_pt: c_double) -> c_double;
+    pub fn klio_measure_line_height(font_family: *const c_char, font_size_pt: c_double)
+        -> c_double;
 }
 
 // Minimal POSIX externs (poll + timerfd + signal) — zero libc crate needed

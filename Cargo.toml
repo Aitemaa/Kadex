@@ -7,25 +7,25 @@ members = [
 resolver = "2"
 
 [package]
-name = "kadex"
+name = "klio"
 version = "0.1.2"
 edition = "2021"
 authors = ["Ignatius Karel"]
-description = "Ultra-lean native Rust Notepad & Sticky Notes for Windows and Linux (Wayland / Niri)"
+description = "Klio Pad — ultra-lean native Rust Notepad & Sticky Notes for Windows and Linux (Wayland / Niri)"
 license = "MIT"
 
 [[bin]]
-name = "kadex"
+name = "klio"
 path = "src/main.rs"
 
 [dependencies]
-kadex-core = { path = "crates/core" }
+klio-core = { path = "crates/core" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-kadex-platform-wl = { path = "crates/platform-wl" }
+klio-platform-wl = { path = "crates/platform-wl" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-kadex-platform-win = { path = "crates/platform-win" }
+klio-platform-win = { path = "crates/platform-win" }
 
 [profile.release]
 opt-level = "z"
@@ -34,6 +34,6 @@ codegen-units = 1
 panic = "abort"
 strip = "symbols"
 
-# Embeds the app icon and version info into kadex.exe (only when building on Windows).
+# Embeds the app icon and version info into klio.exe (only when building on Windows).
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"

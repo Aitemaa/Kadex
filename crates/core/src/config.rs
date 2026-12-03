@@ -18,7 +18,7 @@ impl ThemeMode {
         }
     }
 
-    pub fn from_str(s: &str) -> Self {
+    pub fn parse(s: &str) -> Self {
         match s.trim().to_ascii_lowercase().as_str() {
             "dark" => ThemeMode::Dark,
             "light" => ThemeMode::Light,
@@ -89,7 +89,7 @@ impl Config {
                         }
                     }
                     "word_wrap" => cfg.word_wrap = parse_bool(val, true),
-                    "theme" => cfg.theme = ThemeMode::from_str(val),
+                    "theme" => cfg.theme = ThemeMode::parse(val),
                     "default_palette" => {
                         if let Ok(n) = val.parse::<usize>() {
                             cfg.default_palette = n % PALETTE_COUNT;
@@ -135,7 +135,7 @@ impl Config {
 
     pub fn to_ini(&self) -> String {
         let mut s = String::with_capacity(320);
-        s.push_str("# Kadex configuration\nfont_family = ");
+        s.push_str("# Klio Pad configuration\nfont_family = ");
         s.push_str(&self.font_family);
         s.push_str("\nfont_size = ");
         push_fixed(&mut s, self.font_size, 10);
@@ -325,7 +325,7 @@ impl AppState {
 
     pub fn to_ini(&self) -> String {
         let mut s = String::with_capacity(self.notes.len() * 96 + 32);
-        s.push_str("# Kadex window state\n");
+        s.push_str("# Klio Pad window state\n");
         for note in self.notes.values() {
             s.push_str("\n[note:");
             s.push_str(&note.id);
@@ -357,48 +357,48 @@ fn parse_bool(v: &str, default: bool) -> bool {
 /// 5 Iris (Iris/Lilac).
 pub const PALETTE_COUNT: usize = 6;
 
-/// Kavox brand red. Used for the text caret in every palette.
+/// K·A·R·E·L·I suite brand red. Used for the text caret in every palette.
 pub const RED: u32 = 0xE8262D;
 
-/// Colour tokens of the Kavox / Kapix design family, resolved for one palette and theme.
+/// Colour tokens of the K·A·R·E·L·I suite design family, resolved for one palette and theme.
 ///
-/// Palette 0 (Graphite) carries the Kavox tokens verbatim (`field`=bg, `bg`=panel, `header`=surface,
+/// Palette 0 (Graphite) carries the suite neutral tokens verbatim (`field`=bg, `bg`=panel, `header`=surface,
 /// `hover`=surface_2, `border`=line, `border_strong`=line_strong). The other five keep the same
 /// lightness steps and only wash a hue over them, so text contrast is identical in every palette.
 #[derive(Debug, Clone, Copy)]
 pub struct Palette {
     pub name: &'static str,
-    /// Recessed field background (Kavox `bg`): find/replace inputs.
+    /// Recessed field background (suite `bg`): find/replace inputs.
     pub field: u32, // 0xRRGGBB
-    /// Note body (Kavox `panel`).
+    /// Note body (suite `panel`).
     pub bg: u32,
-    /// Header / status bar (Kavox `surface`).
+    /// Header / status bar (suite `surface`).
     pub header: u32,
-    /// Hover fill (Kavox `surface_2`).
+    /// Hover fill (suite `surface_2`).
     pub hover: u32,
-    /// 1 px separators (Kavox `line`).
+    /// 1 px separators (suite `line`).
     pub border: u32,
-    /// Palette-dot ring, hovered outlines (Kavox `line_strong`).
+    /// Palette-dot ring, hovered outlines (suite `line_strong`).
     pub border_strong: u32,
-    /// Body and primary text (Kavox `text`).
+    /// Body and primary text (suite `text`).
     pub fg: u32,
     pub muted: u32,
     /// Separator dots, disabled glyphs.
     pub faint: u32,
     /// Hue-specific colour of the palette dot (and focus accents).
     pub accent: u32,
-    /// Primary / active fill (Kavox `lit`); also the selection colour.
+    /// Primary / active fill (suite `lit`); also the selection colour.
     pub lit: u32,
     /// Content drawn on `lit`.
     pub on_lit: u32,
     /// Red for icons/text on `header` (danger hover).
     pub red_text: u32,
-    /// Alpha (0-255) of `lit` used as the selection highlight (Kavox: 56 dark, 40 light).
+    /// Alpha (0-255) of `lit` used as the selection highlight (suite: 56 dark, 40 light).
     pub selection_alpha: u8,
 }
 
 impl Palette {
-    /// Text caret colour: Kavox red in every palette (matches the Kadex logo).
+    /// Text caret colour: suite red in every palette (matches the Klio Pad logo).
     pub const fn caret(&self) -> u32 {
         RED
     }
@@ -641,12 +641,14 @@ mod tests {
 
     #[test]
     fn config_roundtrip() {
-        let mut c = Config::default();
-        c.font_family = "JetBrains Mono".into();
-        c.font_size = 13.0;
-        c.theme = ThemeMode::Dark;
-        c.default_palette = 2;
-        c.word_wrap = false;
+        let c = Config {
+            font_family: "JetBrains Mono".into(),
+            font_size: 13.0,
+            theme: ThemeMode::Dark,
+            default_palette: 2,
+            word_wrap: false,
+            ..Default::default()
+        };
         let ini = c.to_ini();
         let parsed = Config::parse_ini(&ini);
         assert_eq!(parsed.font_family, "JetBrains Mono");
@@ -703,7 +705,7 @@ mod tests {
     }
 
     #[test]
-    fn graphite_is_kavox_tokens() {
+    fn graphite_is_suite_tokens() {
         let d = palette(0, true);
         assert_eq!(d.name, "Graphite");
         assert_eq!(
@@ -737,7 +739,7 @@ mod tests {
                 assert!(contrast(p.fg, p.bg) >= 7.0, "{} fg", p.name);
                 assert!(contrast(p.muted, p.bg) >= 4.5, "{} muted", p.name);
                 assert!(contrast(p.fg, p.header) >= 7.0, "{} header fg", p.name);
-                // The Kavox-red caret must stay visible on the note body.
+                // The suite-red caret must stay visible on the note body.
                 assert!(contrast(p.caret(), p.bg) >= 3.0, "{} caret", p.name);
             }
         }

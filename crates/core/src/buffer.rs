@@ -199,7 +199,8 @@ impl GapBuffer {
         let gap_len = self.gap_end - self.gap_start;
         if pos < self.gap_start {
             let delta = self.gap_start - pos;
-            self.buf.copy_within(pos..self.gap_start, self.gap_end - delta);
+            self.buf
+                .copy_within(pos..self.gap_start, self.gap_end - delta);
             self.gap_start = pos;
             self.gap_end -= delta;
         } else {
@@ -428,7 +429,8 @@ impl GapBuffer {
         out.extend_from_slice(&self.buf[..self.gap_start]);
         out.extend_from_slice(&self.buf[self.gap_end..]);
         // Buffer only ever receives valid UTF-8, so from_utf8 succeeds without reallocation
-        String::from_utf8(out).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
+        String::from_utf8(out)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
     }
 
     pub fn slice_string(&self, start: usize, end: usize) -> String {
@@ -448,7 +450,8 @@ impl GapBuffer {
             out.extend_from_slice(&self.buf[start..self.gap_start]);
             out.extend_from_slice(&self.buf[self.gap_end..end + gap]);
         }
-        String::from_utf8(out).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
+        String::from_utf8(out)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
     }
 
     pub fn selected_text(&self) -> Option<String> {
@@ -648,13 +651,13 @@ mod tests {
         assert!(gb.is_dirty());
 
         gb.set_cursor(5, false);
-        gb.insert_str(" Kadex");
-        assert_eq!(gb.to_string_lossy(), "Hello Kadex world");
+        gb.insert_str(" Klio");
+        assert_eq!(gb.to_string_lossy(), "Hello Klio world");
 
         assert!(gb.undo());
         assert_eq!(gb.to_string_lossy(), "Hello world");
         assert!(gb.redo());
-        assert_eq!(gb.to_string_lossy(), "Hello Kadex world");
+        assert_eq!(gb.to_string_lossy(), "Hello Klio world");
     }
 
     #[test]

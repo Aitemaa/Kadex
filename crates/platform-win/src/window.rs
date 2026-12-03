@@ -6,9 +6,9 @@ use std::ffi::c_void;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicPtr, Ordering};
 
-use kadex_core::config::{palette, Palette, PALETTE_COUNT, RED};
-use kadex_core::icons::Icon;
-use kadex_core::storage::{Encoding, LineEnding};
+use klio_core::config::{palette, Palette, PALETTE_COUNT, RED};
+use klio_core::icons::Icon;
+use klio_core::storage::{Encoding, LineEnding};
 
 use windows_sys::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{
@@ -80,11 +80,11 @@ use crate::theme::{rgb_to_colorref, to_wide_null};
 
 pub const HEADER_H_96: i32 = 28;
 
-// Kavox family header geometry, in 96-DPI px (scaled by the window DPI at paint and hit-test time).
+// K·A·R·E·L·I suite header geometry, in 96-DPI px (scaled by the window DPI at paint and hit-test time).
 const BTN: f32 = 24.0;
 const BTN_RADIUS: f32 = 7.0;
 const ICON_PX: f32 = 16.0;
-/// Alpha of the red hover tint behind the danger button (Kavox: 30).
+/// Alpha of the red hover tint behind the danger button (suite: 30).
 const DANGER_TINT: u8 = 30;
 
 /// Archivo Medium (SIL OFL 1.1, Latin subset), embedded and loaded privately for header text.
@@ -137,7 +137,7 @@ fn first_line(text: &str) -> String {
         .unwrap_or_default()
 }
 pub const TIMER_AUTOSAVE: usize = 1;
-pub const NOTE_CLASS_NAME: &str = "KadexNoteWindow";
+pub const NOTE_CLASS_NAME: &str = "KlioNoteWindow";
 
 #[derive(Debug, Clone)]
 pub enum WinMode {

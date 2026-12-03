@@ -4,11 +4,11 @@ use std::ffi::{c_char, CString};
 use std::path::PathBuf;
 use std::time::Instant;
 
-use kadex_core::buffer::GapBuffer;
-use kadex_core::config::{palette, Palette, PALETTE_COUNT, RED};
-use kadex_core::icons::{Icon, Seg, GRID, STROKE};
-use kadex_core::search;
-use kadex_core::storage::{Encoding, LineEnding};
+use klio_core::buffer::GapBuffer;
+use klio_core::config::{palette, Palette, PALETTE_COUNT, RED};
+use klio_core::icons::{Icon, Seg, GRID, STROKE};
+use klio_core::search;
+use klio_core::storage::{Encoding, LineEnding};
 
 use crate::ffi::*;
 use crate::fonts::UI_FAMILY;
@@ -19,19 +19,19 @@ pub const PAD_X: f64 = 12.0;
 pub const PAD_Y: f64 = 10.0;
 const LARGE_FILE_THRESHOLD: usize = 32 * 1024;
 
-// Kavox family geometry (logical px).
+// K·A·R·E·L·I suite geometry (logical px).
 /// Icon button (24 x 24, radius 7) inside the 28 px header; the glyph is 16 px (stroke 2 / 24 grid).
 const BTN: f64 = 24.0;
 const BTN_RADIUS: f64 = 7.0;
 const ICON_PX: f64 = 16.0;
-/// Overlay panel radius (Kavox `RADIUS_PANEL`).
+/// Overlay panel radius (suite `RADIUS_PANEL`).
 const RADIUS_PANEL: f64 = 20.0;
 /// Transparent margin around the overlay panel that holds its drop shadow.
 pub const OVERLAY_INSET: i32 = 32;
 /// Header chrome text (Archivo Medium) in pt; 9 pt = 12 px.
 const UI_PT: f64 = 9.0;
 const STATUS_PT: f64 = 8.5;
-/// Alpha (0-255) of the red hover tint behind the danger button (Kavox: 30).
+/// Alpha (0-255) of the red hover tint behind the danger button (suite: 30).
 const DANGER_TINT: f64 = 30.0 / 255.0;
 
 /// A clickable control in the header bar.
@@ -79,7 +79,7 @@ pub enum ViewAction {
 pub struct EditorWindow {
     pub id: u64,
     pub mode: WindowMode,
-    pub handle: *mut KdxWin,
+    pub handle: *mut KlioWin,
     pub buf: GapBuffer,
     pub width: i32,
     pub height: i32,
@@ -135,7 +135,7 @@ impl EditorWindow {
     pub fn new(
         id: u64,
         mode: WindowMode,
-        handle: *mut KdxWin,
+        handle: *mut KlioWin,
         initial_text: &str,
         width: i32,
         height: i32,
@@ -153,7 +153,7 @@ impl EditorWindow {
         }
         let c_font = CString::new(font_family.as_str())
             .unwrap_or_else(|_| CString::new("monospace").unwrap());
-        let line_height = unsafe { kdx_measure_line_height(c_font.as_ptr(), font_size as f64) };
+        let line_height = unsafe { klio_measure_line_height(c_font.as_ptr(), font_size as f64) };
         let total_lines = initial_text.bytes().filter(|&b| b == b'\n').count() + 1;
         Self {
             id,
@@ -327,21 +327,21 @@ impl EditorWindow {
             WindowMode::Sticky { .. } => {
                 let first = self.buf.first_non_empty_line();
                 if first == "(empty note)" {
-                    String::from("Kadex Note")
+                    String::from("Klio Note")
                 } else {
-                    format!("{first} — Kadex")
+                    format!("{first} — Klio")
                 }
             }
-            WindowMode::Overlay { .. } => String::from("Kadex Scratchpad"),
+            WindowMode::Overlay { .. } => String::from("Klio Scratchpad"),
             WindowMode::File { path, .. } => {
                 let name = path
                     .file_name()
                     .and_then(|n| n.to_str())
                     .unwrap_or("Untitled");
                 if self.buf.is_dirty() {
-                    format!("*{name} — Kadex")
+                    format!("*{name} — Klio")
                 } else {
-                    format!("{name} — Kadex")
+                    format!("{name} — Klio")
                 }
             }
         }
@@ -352,7 +352,7 @@ impl EditorWindow {
             return;
         }
         if let Ok(c) = CString::new(self.window_title()) {
-            unsafe { kdx_win_set_title(self.handle, c.as_ptr()) };
+            unsafe { klio_win_set_title(self.handle, c.as_ptr()) };
         }
     }
 
@@ -369,7 +369,7 @@ impl EditorWindow {
         let c_font = CString::new(self.font_family.as_str())
             .unwrap_or_else(|_| CString::new("monospace").unwrap());
         self.line_height =
-            unsafe { kdx_measure_line_height(c_font.as_ptr(), self.font_size as f64) };
+            unsafe { klio_measure_line_height(c_font.as_ptr(), self.font_size as f64) };
     }
 
     pub fn zoom(&mut self, delta: f32) {
@@ -384,27 +384,27 @@ impl EditorWindow {
         self.needs_redraw = true;
     }
 
-    fn sync_primary_selection(&self, app: *mut KdxApp) {
+    fn sync_primary_selection(&self, app: *mut KlioApp) {
         if let Some(sel) = self.buf.selected_text() {
             if !sel.is_empty() {
                 unsafe {
-                    kdx_clipboard_set(app, sel.as_ptr() as *const c_char, sel.len(), true);
+                    klio_clipboard_set(app, sel.as_ptr() as *const c_char, sel.len(), true);
                 }
             }
         }
     }
 
-    fn copy_to_clipboard(&self, app: *mut KdxApp) {
+    fn copy_to_clipboard(&self, app: *mut KlioApp) {
         if let Some(sel) = self.buf.selected_text() {
             unsafe {
-                kdx_clipboard_set(app, sel.as_ptr() as *const c_char, sel.len(), false);
+                klio_clipboard_set(app, sel.as_ptr() as *const c_char, sel.len(), false);
             }
         }
     }
 
-    fn paste_from_clipboard(&mut self, app: *mut KdxApp, primary: bool, autosave_ms: u64) {
+    fn paste_from_clipboard(&mut self, app: *mut KlioApp, primary: bool, autosave_ms: u64) {
         let mut len: usize = 0;
-        let ptr = unsafe { kdx_clipboard_get(app, primary, &mut len) };
+        let ptr = unsafe { klio_clipboard_get(app, primary, &mut len) };
         if ptr.is_null() {
             return;
         }
@@ -426,7 +426,7 @@ impl EditorWindow {
             }
             self.needs_redraw = true;
         }
-        unsafe { kdx_free_bytes(ptr) };
+        unsafe { klio_free_bytes(ptr) };
     }
 
     fn refresh_find_matches(&mut self, jump_to_next: bool) {
@@ -562,15 +562,15 @@ impl EditorWindow {
 
     pub fn handle_key(
         &mut self,
-        app: *mut KdxApp,
+        app: *mut KlioApp,
         keysym: u32,
         mods: u32,
         utf8: &str,
         autosave_ms: u64,
     ) -> ViewAction {
-        let ctrl = (mods & KDX_MOD_CTRL) != 0;
-        let shift = (mods & KDX_MOD_SHIFT) != 0;
-        let alt = (mods & KDX_MOD_ALT) != 0;
+        let ctrl = (mods & KLIO_MOD_CTRL) != 0;
+        let shift = (mods & KLIO_MOD_SHIFT) != 0;
+        let alt = (mods & KLIO_MOD_ALT) != 0;
 
         self.caret_visible = true;
 
@@ -870,7 +870,7 @@ impl EditorWindow {
         ViewAction::None
     }
 
-    pub fn handle_pointer_motion(&mut self, app: *mut KdxApp, x: f64, y: f64) {
+    pub fn handle_pointer_motion(&mut self, app: *mut KlioApp, x: f64, y: f64) {
         // The shim reports (-1e6, -1e6) when the pointer leaves the surface.
         if x < -1000.0 {
             if self.hover.take().is_some() {
@@ -887,16 +887,14 @@ impl EditorWindow {
             self.needs_redraw = true;
         }
 
-        let cursor_kind = if y < self.header_height() {
-            KDX_CURSOR_POINTER
-        } else if y < self.text_top() {
-            KDX_CURSOR_POINTER
+        let cursor_kind = if y < self.text_top() {
+            KLIO_CURSOR_POINTER
         } else if y < self.view_size().1 - self.status_height() {
-            KDX_CURSOR_TEXT
+            KLIO_CURSOR_TEXT
         } else {
-            KDX_CURSOR_DEFAULT
+            KLIO_CURSOR_DEFAULT
         };
-        unsafe { kdx_win_set_cursor(app, cursor_kind) };
+        unsafe { klio_win_set_cursor(app, cursor_kind) };
 
         if self.dragging_text {
             let idx = self.hit_test_editor(x, y);
@@ -906,9 +904,10 @@ impl EditorWindow {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn handle_pointer_button(
         &mut self,
-        app: *mut KdxApp,
+        app: *mut KlioApp,
         button: u32,
         pressed: bool,
         mods: u32,
@@ -1002,7 +1001,7 @@ impl EditorWindow {
             };
             self.last_click_time = Some(now);
 
-            let shift = (mods & KDX_MOD_SHIFT) != 0;
+            let shift = (mods & KLIO_MOD_SHIFT) != 0;
             if self.click_streak == 2 {
                 let ws = self
                     .buf
@@ -1027,7 +1026,7 @@ impl EditorWindow {
     }
 
     pub fn handle_scroll(&mut self, _dx: f64, dy: f64, mods: u32) {
-        if (mods & KDX_MOD_CTRL) != 0 {
+        if (mods & KLIO_MOD_CTRL) != 0 {
             if dy < 0.0 {
                 self.zoom(1.0);
             } else if dy > 0.0 {
@@ -1103,7 +1102,7 @@ impl EditorWindow {
             self.text_wrap_width()
         };
         let rel = unsafe {
-            kdx_hit_test(
+            klio_hit_test(
                 c_font.as_ptr(),
                 self.font_size as f64,
                 slice.as_ptr() as *const c_char,
@@ -1134,7 +1133,6 @@ impl EditorWindow {
             } else if cy + self.line_height + PAD_Y * 2.0 > self.scroll_y + vp_h {
                 self.scroll_y = (cy + self.line_height + PAD_Y * 2.0 - vp_h).max(0.0);
             }
-            return;
         }
         // Small/normal notes: scroll adjustment is also refined during paint via exact Pango caret pos
     }
@@ -1143,18 +1141,18 @@ impl EditorWindow {
         if self.handle.is_null() || !self.visible {
             return;
         }
-        let mut canvas = KdxCanvas {
+        let mut canvas = KlioCanvas {
             cr: std::ptr::null_mut(),
             width: 0,
             height: 0,
             scale_120: 120,
         };
-        let ok = unsafe { kdx_win_begin_paint(self.handle, &mut canvas) };
+        let ok = unsafe { klio_win_begin_paint(self.handle, &mut canvas) };
         if !ok {
             return;
         }
         self.draw(canvas.cr, canvas.width as f64, canvas.height as f64);
-        unsafe { kdx_win_end_paint(self.handle, &mut canvas) };
+        unsafe { klio_win_end_paint(self.handle, &mut canvas) };
         self.needs_redraw = false;
         self.follow_caret = false;
     }
@@ -1174,16 +1172,16 @@ impl EditorWindow {
         let inset = self.inset();
         let (w, h) = (full_w - inset * 2.0, full_h - inset * 2.0);
         if self.is_overlay() {
-            unsafe { kdx_translate(cr, inset, inset) };
+            unsafe { klio_translate(cr, inset, inset) };
             draw_panel_shadow(cr, w, h, self.dark);
             unsafe {
-                kdx_save(cr);
-                kdx_clip_round_rect(cr, 0.0, 0.0, w, h, RADIUS_PANEL);
+                klio_save(cr);
+                klio_clip_round_rect(cr, 0.0, 0.0, w, h, RADIUS_PANEL);
             }
         }
 
-        // Background (Kavox `panel` step)
-        unsafe { kdx_draw_rect(cr, 0.0, 0.0, w, h, pal.bg, alpha) };
+        // Background (suite `panel` step)
+        unsafe { klio_draw_rect(cr, 0.0, 0.0, w, h, pal.bg, alpha) };
 
         let c_mono_font = CString::new(self.font_family.as_str())
             .unwrap_or_else(|_| CString::new("monospace").unwrap());
@@ -1207,12 +1205,12 @@ impl EditorWindow {
         let wrap = if is_large { -1 } else { self.text_wrap_width() };
 
         unsafe {
-            kdx_save(cr);
-            kdx_clip_rect(cr, 0.0, top, w, vp_h);
+            klio_save(cr);
+            klio_clip_rect(cr, 0.0, top, w, vp_h);
         }
 
         let layout = unsafe {
-            kdx_layout_new(
+            klio_layout_new(
                 cr,
                 c_mono_font.as_ptr(),
                 self.font_size as f64,
@@ -1225,7 +1223,7 @@ impl EditorWindow {
         if !is_large {
             let mut lw = 0.0;
             let mut lh = 0.0;
-            unsafe { kdx_layout_get_size(layout, &mut lw, &mut lh) };
+            unsafe { klio_layout_get_size(layout, &mut lw, &mut lh) };
             self.content_height = lh;
 
             // Scroll the caret into view only after it moved, not on every repaint,
@@ -1235,7 +1233,7 @@ impl EditorWindow {
                 let mut cx = 0.0;
                 let mut cy = 0.0;
                 let mut ch = self.line_height;
-                unsafe { kdx_layout_index_to_pos(layout, cur as i32, &mut cx, &mut cy, &mut ch) };
+                unsafe { klio_layout_index_to_pos(layout, cur as i32, &mut cx, &mut cy, &mut ch) };
                 if cy < self.scroll_y {
                     self.scroll_y = cy;
                 } else if cy + ch + PAD_Y * 2.0 > self.scroll_y + vp_h {
@@ -1251,14 +1249,14 @@ impl EditorWindow {
         let origin_x = PAD_X;
         let origin_y = top + PAD_Y - self.scroll_y + y_offset;
 
-        // Selection highlight: Kavox `lit` at alpha 56 (dark) / 40 (light)
+        // Selection highlight: suite `lit` at alpha 56 (dark) / 40 (light)
         if let Some((sel_s, sel_e)) = self.buf.selection() {
             let slice_end = slice_start + text_slice.len();
             if sel_e > slice_start && sel_s < slice_end {
                 let rs = sel_s.saturating_sub(slice_start) as i32;
                 let re = (sel_e.min(slice_end) - slice_start) as i32;
                 unsafe {
-                    kdx_layout_draw_selection(
+                    klio_layout_draw_selection(
                         cr,
                         layout,
                         origin_x,
@@ -1276,7 +1274,7 @@ impl EditorWindow {
         if self.buf.is_empty() {
             let ph = "Type a note...";
             let pl = unsafe {
-                kdx_layout_new(
+                klio_layout_new(
                     cr,
                     c_mono_font.as_ptr(),
                     self.font_size as f64,
@@ -1286,14 +1284,14 @@ impl EditorWindow {
                 )
             };
             unsafe {
-                kdx_layout_draw(cr, pl, origin_x, origin_y, pal.muted, 0.65);
-                kdx_layout_free(pl);
+                klio_layout_draw(cr, pl, origin_x, origin_y, pal.muted, 0.65);
+                klio_layout_free(pl);
             }
         } else {
-            unsafe { kdx_layout_draw(cr, layout, origin_x, origin_y, pal.fg, 1.0) };
+            unsafe { klio_layout_draw(cr, layout, origin_x, origin_y, pal.fg, 1.0) };
         }
 
-        // Caret: Kavox red in every palette
+        // Caret: suite red in every palette
         if self.focused && self.caret_visible && self.find_focus == FindFocus::None {
             let cur = self.buf.cursor();
             let slice_end = slice_start + text_slice.len();
@@ -1302,10 +1300,10 @@ impl EditorWindow {
                 let mut cx = 0.0;
                 let mut cy = 0.0;
                 let mut ch = self.line_height;
-                unsafe { kdx_layout_index_to_pos(layout, rel, &mut cx, &mut cy, &mut ch) };
+                unsafe { klio_layout_index_to_pos(layout, rel, &mut cx, &mut cy, &mut ch) };
                 let caret_h = if ch > 4.0 { ch } else { self.line_height };
                 unsafe {
-                    kdx_draw_round_rect(
+                    klio_draw_round_rect(
                         cr,
                         origin_x + cx,
                         origin_y + cy + 1.0,
@@ -1319,7 +1317,7 @@ impl EditorWindow {
             }
         }
 
-        unsafe { kdx_layout_free(layout) };
+        unsafe { klio_layout_free(layout) };
 
         // Subtle scrollbar thumb
         let total_h = self.content_height + PAD_Y * 2.0;
@@ -1328,22 +1326,22 @@ impl EditorWindow {
             let max_s = (total_h - vp_h).max(1.0);
             let thumb_y = top + 4.0 + (self.scroll_y / max_s) * (vp_h - thumb_h - 8.0);
             unsafe {
-                kdx_draw_round_rect(cr, w - 7.0, thumb_y, 4.0, thumb_h, 2.0, pal.muted, 0.38);
+                klio_draw_round_rect(cr, w - 7.0, thumb_y, 4.0, thumb_h, 2.0, pal.muted, 0.38);
             }
         }
 
-        unsafe { kdx_restore(cr) };
+        unsafe { klio_restore(cr) };
 
         // 4. Status bar (File Mode)
         if self.has_status_bar() {
             self.draw_status_bar(&ui, &pal, w, h);
         }
 
-        // Outer border: 1 px `line` (Kavox panel/card outline)
+        // Outer border: 1 px `line` (suite panel/card outline)
         if self.is_overlay() {
             unsafe {
-                kdx_restore(cr); // drop the panel clip
-                kdx_stroke_round_rect(
+                klio_restore(cr); // drop the panel clip
+                klio_stroke_round_rect(
                     cr,
                     0.5,
                     0.5,
@@ -1357,7 +1355,7 @@ impl EditorWindow {
             }
         } else if self.is_sticky() {
             unsafe {
-                kdx_stroke_round_rect(cr, 0.5, 0.5, w - 1.0, h - 1.0, 0.0, 1.0, pal.border, 1.0);
+                klio_stroke_round_rect(cr, 0.5, 0.5, w - 1.0, h - 1.0, 0.0, 1.0, pal.border, 1.0);
             }
         }
     }
@@ -1388,8 +1386,8 @@ impl EditorWindow {
         let cy = HEADER_H * 0.5;
         let pad = self.header_pad();
         unsafe {
-            kdx_draw_rect(cr, 0.0, 0.0, w, HEADER_H, pal.header, alpha);
-            kdx_draw_rect(cr, 0.0, HEADER_H - 1.0, w, 1.0, pal.border, 1.0);
+            klio_draw_rect(cr, 0.0, 0.0, w, HEADER_H, pal.header, alpha);
+            klio_draw_rect(cr, 0.0, HEADER_H - 1.0, w, 1.0, pal.border, 1.0);
         }
 
         // Icon button: hover = `hover` fill, danger hover = red tint + red text.
@@ -1400,7 +1398,7 @@ impl EditorWindow {
             if hovered {
                 unsafe {
                     if danger {
-                        kdx_draw_round_rect(
+                        klio_draw_round_rect(
                             cr,
                             cx - BTN / 2.0,
                             cy - BTN / 2.0,
@@ -1411,7 +1409,7 @@ impl EditorWindow {
                             DANGER_TINT,
                         );
                     } else {
-                        kdx_draw_round_rect(
+                        klio_draw_round_rect(
                             cr,
                             cx - BTN / 2.0,
                             cy - BTN / 2.0,
@@ -1440,12 +1438,12 @@ impl EditorWindow {
             let dot = palette(i, self.dark);
             let cx = start + i as f64 * 16.0;
             unsafe {
-                kdx_draw_circle(cr, cx, cy, 4.5, dot.accent, 1.0);
-                kdx_stroke_circle(cr, cx, cy, 4.5, 1.0, pal.border_strong, 1.0);
+                klio_draw_circle(cr, cx, cy, 4.5, dot.accent, 1.0);
+                klio_stroke_circle(cr, cx, cy, 4.5, 1.0, pal.border_strong, 1.0);
                 if i == self.palette_idx {
-                    kdx_stroke_circle(cr, cx, cy, 7.0, 1.5, pal.fg, 1.0);
+                    klio_stroke_circle(cr, cx, cy, 7.0, 1.5, pal.fg, 1.0);
                 } else if self.hover == Some(HdrBtn::Dot(i)) {
-                    kdx_stroke_circle(cr, cx, cy, 7.0, 1.0, pal.muted, 1.0);
+                    klio_stroke_circle(cr, cx, cy, 7.0, 1.0, pal.muted, 1.0);
                 }
             }
         }
@@ -1462,8 +1460,8 @@ impl EditorWindow {
 
         if self.is_overlay() {
             let x = start + (PALETTE_COUNT as f64) * 16.0 + 4.0;
-            let a = ui.text("Kadex Scratchpad", UI_PT, x, cy, pal.muted, 1.0);
-            unsafe { kdx_draw_circle(cr, x + a + 9.0, cy, 1.2, pal.faint, 1.0) };
+            let a = ui.text("Klio Scratchpad", UI_PT, x, cy, pal.muted, 1.0);
+            unsafe { klio_draw_circle(cr, x + a + 9.0, cy, 1.2, pal.faint, 1.0) };
             ui.text("Esc to hide", UI_PT, x + a + 18.0, cy, pal.muted, 1.0);
         }
     }
@@ -1473,12 +1471,12 @@ impl EditorWindow {
         let fy = self.header_height();
         let fh = self.find_bar_height();
         unsafe {
-            kdx_draw_rect(cr, 0.0, fy, w, fh, pal.header, 1.0);
-            kdx_draw_rect(cr, 0.0, fy + fh - 1.0, w, 1.0, pal.border, 1.0);
+            klio_draw_rect(cr, 0.0, fy, w, fh, pal.header, 1.0);
+            klio_draw_rect(cr, 0.0, fy + fh - 1.0, w, 1.0, pal.border, 1.0);
         }
         // Inputs: recessed `field` with a 1 px `line` outline, `text` outline when focused.
         let input = |x: f64, y: f64, bw: f64, focused: bool| unsafe {
-            kdx_draw_round_rect(
+            klio_draw_round_rect(
                 cr,
                 x,
                 y,
@@ -1488,7 +1486,7 @@ impl EditorWindow {
                 if focused { pal.fg } else { pal.border },
                 1.0,
             );
-            kdx_draw_round_rect(cr, x + 1.0, y + 1.0, bw - 2.0, 22.0, 6.0, pal.field, 1.0);
+            klio_draw_round_rect(cr, x + 1.0, y + 1.0, bw - 2.0, 22.0, 6.0, pal.field, 1.0);
         };
 
         let box_w = (w - 130.0).max(80.0);
@@ -1504,7 +1502,7 @@ impl EditorWindow {
         let count_str = format!("{}/{}", self.current_match, self.match_count);
         ui.text(&count_str, UI_PT, w - 114.0, fy + 16.0, pal.muted, 1.0);
         if self.case_sensitive {
-            unsafe { kdx_draw_round_rect(cr, w - 57.0, fy + 5.0, 26.0, 22.0, 7.0, pal.lit, 1.0) };
+            unsafe { klio_draw_round_rect(cr, w - 57.0, fy + 5.0, 26.0, 22.0, 7.0, pal.lit, 1.0) };
         }
         ui.text(
             "Aa",
@@ -1533,8 +1531,8 @@ impl EditorWindow {
 
             // Replace (secondary, `hover` fill) / All (primary, `lit` fill)
             unsafe {
-                kdx_draw_round_rect(cr, w - 134.0, ry + 4.0, 56.0, 22.0, 7.0, pal.hover, 1.0);
-                kdx_draw_round_rect(cr, w - 72.0, ry + 4.0, 62.0, 22.0, 7.0, pal.lit, 1.0);
+                klio_draw_round_rect(cr, w - 134.0, ry + 4.0, 56.0, 22.0, 7.0, pal.hover, 1.0);
+                klio_draw_round_rect(cr, w - 72.0, ry + 4.0, 62.0, 22.0, 7.0, pal.lit, 1.0);
             }
             let (rw, _) = ui.size("Replace", UI_PT);
             ui.text(
@@ -1569,8 +1567,8 @@ impl EditorWindow {
         let cr = ui.cr;
         let sy = h - STATUS_H;
         unsafe {
-            kdx_draw_rect(cr, 0.0, sy, w, STATUS_H, pal.header, 1.0);
-            kdx_draw_rect(cr, 0.0, sy, w, 1.0, pal.border, 1.0);
+            klio_draw_rect(cr, 0.0, sy, w, STATUS_H, pal.header, 1.0);
+            klio_draw_rect(cr, 0.0, sy, w, 1.0, pal.border, 1.0);
         }
         let cy = sy + 1.0 + (STATUS_H - 1.0) * 0.5;
         let (ln, col) = self.cursor_line_col();
@@ -1582,7 +1580,7 @@ impl EditorWindow {
         let mut x = 12.0;
         x += ui.text(&pos, STATUS_PT, x, cy, pal.muted, 1.0);
         if self.buf.is_dirty() {
-            unsafe { kdx_draw_circle(cr, x + GAP, cy, 1.2, pal.faint, 1.0) };
+            unsafe { klio_draw_circle(cr, x + GAP, cy, 1.2, pal.faint, 1.0) };
             ui.text("Modified", STATUS_PT, x + GAP * 2.0, cy, pal.fg, 1.0);
         }
 
@@ -1600,7 +1598,7 @@ impl EditorWindow {
             ui.text(item, STATUS_PT, rx - iw, cy, pal.muted, 1.0);
             rx -= iw;
             if i > 0 {
-                unsafe { kdx_draw_circle(cr, rx - GAP, cy, 1.2, pal.faint, 1.0) };
+                unsafe { klio_draw_circle(cr, rx - GAP, cy, 1.2, pal.faint, 1.0) };
                 rx -= GAP * 2.0;
             }
         }
@@ -1642,9 +1640,9 @@ impl Ui {
         }
     }
 
-    fn layout(&self, text: &str, pt: f64) -> *mut KdxLayout {
+    fn layout(&self, text: &str, pt: f64) -> *mut KlioLayout {
         unsafe {
-            let l = kdx_layout_new(
+            let l = klio_layout_new(
                 self.cr,
                 self.family.as_ptr(),
                 pt,
@@ -1652,7 +1650,7 @@ impl Ui {
                 text.len(),
                 -1,
             );
-            kdx_layout_set_subpixel(l);
+            klio_layout_set_subpixel(l);
             l
         }
     }
@@ -1661,8 +1659,8 @@ impl Ui {
         let l = self.layout(text, pt);
         let (mut w, mut h) = (0.0, 0.0);
         unsafe {
-            kdx_layout_get_size(l, &mut w, &mut h);
-            kdx_layout_free(l);
+            klio_layout_get_size(l, &mut w, &mut h);
+            klio_layout_free(l);
         }
         (w, h)
     }
@@ -1696,9 +1694,9 @@ impl Ui {
         let l = self.layout(text, pt);
         let (mut w, mut h) = (0.0, 0.0);
         unsafe {
-            kdx_layout_get_size(l, &mut w, &mut h);
-            kdx_layout_draw(self.cr, l, x, (cy - h / 2.0).round(), rgb, alpha);
-            kdx_layout_free(l);
+            klio_layout_get_size(l, &mut w, &mut h);
+            klio_layout_draw(self.cr, l, x, (cy - h / 2.0).round(), rgb, alpha);
+            klio_layout_free(l);
         }
         w
     }
@@ -1708,27 +1706,27 @@ impl Ui {
         let cr = self.cr;
         let k = px / GRID as f64;
         unsafe {
-            kdx_save(cr);
-            kdx_translate(cr, cx - px / 2.0, cy - px / 2.0);
-            kdx_scale(cr, k, k);
-            kdx_path_begin(cr);
+            klio_save(cr);
+            klio_translate(cr, cx - px / 2.0, cy - px / 2.0);
+            klio_scale(cr, k, k);
+            klio_path_begin(cr);
             for seg in icon.segments() {
                 match *seg {
-                    Seg::M(x, y) => kdx_path_move(cr, x as f64, y as f64),
-                    Seg::L(x, y) => kdx_path_line(cr, x as f64, y as f64),
-                    Seg::C(a, b, c, d, e, f) => kdx_path_curve(
+                    Seg::M(x, y) => klio_path_move(cr, x as f64, y as f64),
+                    Seg::L(x, y) => klio_path_line(cr, x as f64, y as f64),
+                    Seg::C(a, b, c, d, e, f) => klio_path_curve(
                         cr, a as f64, b as f64, c as f64, d as f64, e as f64, f as f64,
                     ),
-                    Seg::Z => kdx_path_close(cr),
+                    Seg::Z => klio_path_close(cr),
                 }
             }
-            kdx_path_stroke(cr, STROKE as f64, rgb, alpha);
-            kdx_restore(cr);
+            klio_path_stroke(cr, STROKE as f64, rgb, alpha);
+            klio_restore(cr);
         }
     }
 }
 
-/// Soft drop shadow of the overlay panel: stacked rounded rects approximate a blur (Kavox popover
+/// Soft drop shadow of the overlay panel: stacked rounded rects approximate a blur (suite popover
 /// shadow: black, 12 px down, wide blur; lighter on light themes).
 fn draw_panel_shadow(cr: *mut std::ffi::c_void, w: f64, h: f64, dark: bool) {
     const LAYERS: i32 = 14;
@@ -1740,7 +1738,7 @@ fn draw_panel_shadow(cr: *mut std::ffi::c_void, w: f64, h: f64, dark: bool) {
         let grow = BLUR / 2.0 - t * BLUR;
         let a = peak / LAYERS as f64 * 1.9;
         unsafe {
-            kdx_draw_round_rect(
+            klio_draw_round_rect(
                 cr,
                 -grow,
                 -grow + OFFSET_Y,

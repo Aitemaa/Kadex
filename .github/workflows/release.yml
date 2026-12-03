@@ -32,21 +32,21 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Build Kadex
+      - name: Build Klio Pad
         run: cargo build --release --locked
 
       - name: Report binary size
         shell: pwsh
         run: |
-          $exe = Get-Item target/release/kadex.exe
-          Write-Host ("kadex.exe size: {0:N0} bytes ({1:N1} KB)" -f $exe.Length, ($exe.Length / 1KB))
+          $exe = Get-Item target/release/klio.exe
+          Write-Host ("klio.exe size: {0:N0} bytes ({1:N1} KB)" -f $exe.Length, ($exe.Length / 1KB))
 
       - name: Package Windows release zip
         shell: pwsh
         run: |
-          $stage = "target/release/kadex-${{ steps.version.outputs.version }}-windows-x64"
+          $stage = "target/release/klio-${{ steps.version.outputs.version }}-windows-x64"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item target/release/kadex.exe $stage/
+          Copy-Item target/release/klio.exe $stage/
           Copy-Item LICENSE $stage/
           Compress-Archive -Path "$stage/*" -DestinationPath "$stage.zip" -Force
 
@@ -59,18 +59,18 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           $release = (Resolve-Path target/release).Path
-          & $iscc /Q "/DAppVersion=${{ steps.version.outputs.version }}" "/DSourceDir=$release" "/DOutputDir=$release" packaging/windows/kadex.iss
+          & $iscc /Q "/DAppVersion=${{ steps.version.outputs.version }}" "/DSourceDir=$release" "/DOutputDir=$release" packaging/windows/klio.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-Item target/release/kadex-*-setup.exe | ForEach-Object { Write-Host ("{0}: {1:N0} bytes" -f $_.Name, $_.Length) }
+          Get-Item target/release/klio-*-setup.exe | ForEach-Object { Write-Host ("{0}: {1:N0} bytes" -f $_.Name, $_.Length) }
 
       - name: Attach the release archive to a draft release
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            target/release/kadex-*-windows-x64-setup.exe
-            target/release/kadex.exe
-            target/release/kadex-*-windows-x64.zip
+            target/release/klio-*-windows-x64-setup.exe
+            target/release/klio.exe
+            target/release/klio-*-windows-x64.zip
           draft: true
           generate_release_notes: true
 
@@ -78,9 +78,9 @@ jobs:
         if: github.ref_type != 'tag'
         uses: actions/upload-artifact@v7
         with:
-          name: kadex-windows-x64
+          name: klio-windows-x64
           path: |
-            target/release/kadex-*-windows-x64-setup.exe
-            target/release/kadex.exe
-            target/release/kadex-*-windows-x64.zip
+            target/release/klio-*-windows-x64-setup.exe
+            target/release/klio.exe
+            target/release/klio-*-windows-x64.zip
           if-no-files-found: error

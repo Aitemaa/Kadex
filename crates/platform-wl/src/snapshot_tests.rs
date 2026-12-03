@@ -1,13 +1,13 @@
 //! Offscreen snapshots of the real drawing code (no Wayland connection, no window).
 //!
-//! `KADEX_SNAPSHOT_DIR=/some/dir cargo test -p kadex-platform-wl snapshots -- --nocapture`
+//! `KLIO_SNAPSHOT_DIR=/some/dir cargo test -p klio-platform-wl snapshots -- --nocapture`
 //! renders the sticky note, file mode status bar, find bar and overlay for several palettes into
 //! PNG files. Without the variable the test is a no-op, so plain `cargo test` writes nothing.
 
 use std::ffi::{c_char, c_double, c_int, c_void, CString};
 use std::path::Path;
 
-use kadex_core::storage::{Encoding, LineEnding};
+use klio_core::storage::{Encoding, LineEnding};
 
 use crate::editor_view::{EditorWindow, HdrBtn, WindowMode, OVERLAY_INSET};
 use crate::fonts;
@@ -129,7 +129,7 @@ fn montage(shots: &[Shot], cols: usize, gap: i32, bg: (f64, f64, f64)) -> Shot {
 
 #[test]
 fn snapshots() {
-    let Some(dir) = std::env::var_os("KADEX_SNAPSHOT_DIR") else {
+    let Some(dir) = std::env::var_os("KLIO_SNAPSHOT_DIR") else {
         return;
     };
     let dir = Path::new(&dir);
