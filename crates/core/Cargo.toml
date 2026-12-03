@@ -1,9 +1,9 @@
 [package]
-name = "kadex-core"
+name = "klio-core"
 version = "0.1.2"
 edition = "2021"
 authors = ["Ignatius Karel"]
-description = "OS-agnostic core for Kadex (gap buffer, undo/redo, atomic storage, INI config, search, IPC)"
+description = "OS-agnostic core for Klio Pad (gap buffer, undo/redo, atomic storage, INI config, search, IPC)"
 license = "MIT"
 
 [dependencies]

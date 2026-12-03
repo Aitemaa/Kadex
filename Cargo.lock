@@ -25,32 +25,32 @@ dependencies = [
 ]
 
 [[package]]
-name = "kadex"
+name = "klio"
 version = "0.1.2"
 dependencies = [
- "kadex-core",
- "kadex-platform-win",
- "kadex-platform-wl",
+ "klio-core",
+ "klio-platform-win",
+ "klio-platform-wl",
  "winresource",
 ]
 
 [[package]]
-name = "kadex-core"
+name = "klio-core"
 version = "0.1.2"
 
 [[package]]
-name = "kadex-platform-win"
+name = "klio-platform-win"
 version = "0.1.2"
 dependencies = [
- "kadex-core",
+ "klio-core",
  "windows-sys",
 ]
 
 [[package]]
-name = "kadex-platform-wl"
+name = "klio-platform-wl"
 version = "0.1.2"
 dependencies = [
- "kadex-core",
+ "klio-core",
 ]
 
 [[package]]

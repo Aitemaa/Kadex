@@ -39,8 +39,8 @@ typedef struct ShmBuf {
     bool busy;
 } ShmBuf;
 
-struct KdxWin {
-    KdxApp *app;
+struct KlioWin {
+    KlioApp *app;
     uint64_t id;
     int kind;
     int32_t width;
@@ -60,11 +60,11 @@ struct KdxWin {
     int active_buf;
     cairo_surface_t *cairo_surf;
 
-    struct KdxWin *next;
+    struct KlioWin *next;
 };
 
-struct KdxApp {
-    KdxCallbacks cbs;
+struct KlioApp {
+    KlioCallbacks cbs;
 
     struct wl_display *display;
     struct wl_registry *registry;
@@ -98,8 +98,8 @@ struct KdxApp {
     uint32_t mods;
 
     // Focus & pointer state
-    KdxWin *kbd_focus;
-    KdxWin *ptr_focus;
+    KlioWin *kbd_focus;
+    KlioWin *ptr_focus;
     double ptr_x;
     double ptr_y;
     uint32_t last_serial;
@@ -122,24 +122,24 @@ struct KdxApp {
     // IME pending commit
     char *ime_pending_commit;
 
-    KdxWin *windows;
+    KlioWin *windows;
 };
 
-struct KdxLayout {
+struct KlioLayout {
     PangoLayout *layout;
 };
 
-static bool app_owns_win(KdxApp *app, KdxWin *target) {
+static bool app_owns_win(KlioApp *app, KlioWin *target) {
     if (!target) return false;
-    for (KdxWin *w = app->windows; w; w = w->next) {
+    for (KlioWin *w = app->windows; w; w = w->next) {
         if (w == target) return true;
     }
     return false;
 }
 
-static KdxWin *win_from_surface(KdxApp *app, struct wl_surface *surf) {
+static KlioWin *win_from_surface(KlioApp *app, struct wl_surface *surf) {
     if (!surf) return NULL;
-    for (KdxWin *w = app->windows; w; w = w->next) {
+    for (KlioWin *w = app->windows; w; w = w->next) {
         if (w->surface == surf) return w;
     }
     return NULL;
@@ -170,7 +170,7 @@ static const struct wl_buffer_listener wl_buf_listener = {
     .release = wl_buf_release,
 };
 
-static bool shm_buf_ensure(KdxApp *app, ShmBuf *b, int32_t w, int32_t h) {
+static bool shm_buf_ensure(KlioApp *app, ShmBuf *b, int32_t w, int32_t h) {
     if (w < 1) w = 1;
     if (h < 1) h = 1;
     if (b->buffer && b->width == w && b->height == h) {
@@ -180,7 +180,7 @@ static bool shm_buf_ensure(KdxApp *app, ShmBuf *b, int32_t w, int32_t h) {
 
     int32_t stride = w * 4;
     size_t size = (size_t)stride * (size_t)h;
-    int fd = memfd_create("kadex-shm", MFD_CLOEXEC);
+    int fd = memfd_create("klio-shm", MFD_CLOEXEC);
     if (fd < 0) return false;
     if (ftruncate(fd, (off_t)size) < 0) {
         close(fd);
@@ -226,26 +226,26 @@ static const struct xdg_wm_base_listener xdg_wm_base_listener = {
 };
 
 // ---- Keyboard ----
-static void update_mods(KdxApp *app) {
+static void update_mods(KlioApp *app) {
     if (!app->xkb_state) {
         app->mods = 0;
         return;
     }
     uint32_t m = 0;
     if (xkb_state_mod_name_is_active(app->xkb_state, XKB_MOD_NAME_SHIFT, XKB_STATE_MODS_EFFECTIVE) > 0)
-        m |= KDX_MOD_SHIFT;
+        m |= KLIO_MOD_SHIFT;
     if (xkb_state_mod_name_is_active(app->xkb_state, XKB_MOD_NAME_CTRL, XKB_STATE_MODS_EFFECTIVE) > 0)
-        m |= KDX_MOD_CTRL;
+        m |= KLIO_MOD_CTRL;
     if (xkb_state_mod_name_is_active(app->xkb_state, XKB_MOD_NAME_ALT, XKB_STATE_MODS_EFFECTIVE) > 0)
-        m |= KDX_MOD_ALT;
+        m |= KLIO_MOD_ALT;
     if (xkb_state_mod_name_is_active(app->xkb_state, XKB_MOD_NAME_LOGO, XKB_STATE_MODS_EFFECTIVE) > 0)
-        m |= KDX_MOD_SUPER;
+        m |= KLIO_MOD_SUPER;
     app->mods = m;
 }
 
 static void kbd_keymap(void *data, struct wl_keyboard *kbd, uint32_t format, int32_t fd, uint32_t size) {
     (void)kbd;
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     if (format != WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1) {
         close(fd);
         return;
@@ -276,9 +276,9 @@ static void kbd_enter(void *data, struct wl_keyboard *kbd, uint32_t serial,
                       struct wl_surface *surface, struct wl_array *keys) {
     (void)kbd;
     (void)keys;
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     app->last_serial = serial;
-    KdxWin *w = win_from_surface(app, surface);
+    KlioWin *w = win_from_surface(app, surface);
     app->kbd_focus = w;
     if (app->text_input && w) {
         zwp_text_input_v3_enable(app->text_input);
@@ -292,8 +292,8 @@ static void kbd_enter(void *data, struct wl_keyboard *kbd, uint32_t serial,
 static void kbd_leave(void *data, struct wl_keyboard *kbd, uint32_t serial, struct wl_surface *surface) {
     (void)kbd;
     (void)serial;
-    KdxApp *app = (KdxApp *)data;
-    KdxWin *w = win_from_surface(app, surface);
+    KlioApp *app = (KlioApp *)data;
+    KlioWin *w = win_from_surface(app, surface);
     if (app->text_input) {
         zwp_text_input_v3_disable(app->text_input);
         zwp_text_input_v3_commit(app->text_input);
@@ -310,7 +310,7 @@ static void kbd_key(void *data, struct wl_keyboard *kbd, uint32_t serial, uint32
                     uint32_t key, uint32_t state) {
     (void)kbd;
     (void)time;
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     app->last_serial = serial;
     if (!app_owns_win(app, app->kbd_focus) || !app->xkb_state) return;
 
@@ -340,7 +340,7 @@ static void kbd_modifiers(void *data, struct wl_keyboard *kbd, uint32_t serial,
                           uint32_t mods_locked, uint32_t group) {
     (void)kbd;
     (void)serial;
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     if (!app->xkb_state) return;
     xkb_state_update_mask(app->xkb_state, mods_depressed, mods_latched, mods_locked, 0, 0, group);
     update_mods(app);
@@ -348,7 +348,7 @@ static void kbd_modifiers(void *data, struct wl_keyboard *kbd, uint32_t serial,
 
 static void kbd_repeat_info(void *data, struct wl_keyboard *kbd, int32_t rate, int32_t delay) {
     (void)kbd;
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     if (app->cbs.on_repeat_info) {
         app->cbs.on_repeat_info(app->cbs.userdata, rate, delay);
     }
@@ -364,16 +364,16 @@ static const struct wl_keyboard_listener kbd_listener = {
 };
 
 // ---- Pointer ----
-static void apply_cursor(KdxApp *app, int kind) {
+static void apply_cursor(KlioApp *app, int kind) {
     if (!app->pointer || !app->cursor_theme || !app->cursor_surface) return;
     const char *name = "left_ptr";
-    if (kind == KDX_CURSOR_TEXT) name = "xterm";
-    else if (kind == KDX_CURSOR_POINTER) name = "hand2";
+    if (kind == KLIO_CURSOR_TEXT) name = "xterm";
+    else if (kind == KLIO_CURSOR_POINTER) name = "hand2";
 
     struct wl_cursor *cursor = wl_cursor_theme_get_cursor(app->cursor_theme, name);
-    if (!cursor && kind == KDX_CURSOR_TEXT)
+    if (!cursor && kind == KLIO_CURSOR_TEXT)
         cursor = wl_cursor_theme_get_cursor(app->cursor_theme, "text");
-    if (!cursor && kind == KDX_CURSOR_POINTER)
+    if (!cursor && kind == KLIO_CURSOR_POINTER)
         cursor = wl_cursor_theme_get_cursor(app->cursor_theme, "pointer");
     if (!cursor)
         cursor = wl_cursor_theme_get_cursor(app->cursor_theme, "left_ptr");
@@ -391,7 +391,7 @@ static void apply_cursor(KdxApp *app, int kind) {
     wl_surface_commit(app->cursor_surface);
 }
 
-void kdx_win_set_cursor(KdxApp *app, int cursor_kind) {
+void klio_win_set_cursor(KlioApp *app, int cursor_kind) {
     if (!app || app->cur_cursor_kind == cursor_kind) return;
     app->cur_cursor_kind = cursor_kind;
     apply_cursor(app, cursor_kind);
@@ -400,7 +400,7 @@ void kdx_win_set_cursor(KdxApp *app, int cursor_kind) {
 static void ptr_enter(void *data, struct wl_pointer *ptr, uint32_t serial,
                       struct wl_surface *surface, wl_fixed_t sx, wl_fixed_t sy) {
     (void)ptr;
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     app->pointer_enter_serial = serial;
     app->last_serial = serial;
     app->ptr_focus = win_from_surface(app, surface);
@@ -412,7 +412,7 @@ static void ptr_enter(void *data, struct wl_pointer *ptr, uint32_t serial,
 static void ptr_leave(void *data, struct wl_pointer *ptr, uint32_t serial, struct wl_surface *surface) {
     (void)ptr;
     (void)serial;
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     if (app->ptr_focus == win_from_surface(app, surface)) {
         // Tell the view the pointer left (it clears hover states); -1e6 is the "left" sentinel.
         if (app_owns_win(app, app->ptr_focus) && app->cbs.on_pointer_motion) {
@@ -425,7 +425,7 @@ static void ptr_leave(void *data, struct wl_pointer *ptr, uint32_t serial, struc
 static void ptr_motion(void *data, struct wl_pointer *ptr, uint32_t time, wl_fixed_t sx, wl_fixed_t sy) {
     (void)ptr;
     (void)time;
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     app->ptr_x = wl_fixed_to_double(sx);
     app->ptr_y = wl_fixed_to_double(sy);
     if (app_owns_win(app, app->ptr_focus) && app->cbs.on_pointer_motion) {
@@ -437,7 +437,7 @@ static void ptr_button(void *data, struct wl_pointer *ptr, uint32_t serial, uint
                        uint32_t button, uint32_t state) {
     (void)ptr;
     (void)time;
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     app->last_serial = serial;
     if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
         app->last_button_serial = serial;
@@ -458,7 +458,7 @@ static void ptr_button(void *data, struct wl_pointer *ptr, uint32_t serial, uint
 static void ptr_axis(void *data, struct wl_pointer *ptr, uint32_t time, uint32_t axis, wl_fixed_t value) {
     (void)ptr;
     (void)time;
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     if (!app_owns_win(app, app->ptr_focus) || !app->cbs.on_pointer_scroll) return;
     double v = wl_fixed_to_double(value);
     double dx = (axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL) ? v : 0.0;
@@ -533,7 +533,7 @@ static void data_dev_drop(void *d, struct wl_data_device *dv) { (void)d; (void)d
 
 static void data_dev_selection(void *data, struct wl_data_device *dev, struct wl_data_offer *offer) {
     (void)dev;
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     if (app->clip_offer) {
         wl_data_offer_destroy(app->clip_offer);
         app->clip_offer = NULL;
@@ -564,7 +564,7 @@ static void data_src_target(void *d, struct wl_data_source *s, const char *m) { 
 static void data_src_send(void *data, struct wl_data_source *src, const char *mime, int32_t fd) {
     (void)src;
     (void)mime;
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     if (app->clip_owned_data && app->clip_owned_len > 0) {
         size_t off = 0;
         while (off < app->clip_owned_len) {
@@ -576,7 +576,7 @@ static void data_src_send(void *data, struct wl_data_source *src, const char *mi
     close(fd);
 }
 static void data_src_cancelled(void *data, struct wl_data_source *src) {
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     if (app->clip_source == src) {
         app->clip_source = NULL;
         free(app->clip_owned_data);
@@ -624,7 +624,7 @@ static void prim_dev_data_offer(void *data, struct zwp_primary_selection_device_
 static void prim_dev_selection(void *data, struct zwp_primary_selection_device_v1 *dev,
                                struct zwp_primary_selection_offer_v1 *offer) {
     (void)dev;
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     if (app->prim_offer) {
         zwp_primary_selection_offer_v1_destroy(app->prim_offer);
         app->prim_offer = NULL;
@@ -650,7 +650,7 @@ static const struct zwp_primary_selection_device_v1_listener prim_dev_listener =
 static void prim_src_send(void *data, struct zwp_primary_selection_source_v1 *src, const char *mime, int32_t fd) {
     (void)src;
     (void)mime;
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     if (app->prim_owned_data && app->prim_owned_len > 0) {
         size_t off = 0;
         while (off < app->prim_owned_len) {
@@ -663,7 +663,7 @@ static void prim_src_send(void *data, struct zwp_primary_selection_source_v1 *sr
 }
 
 static void prim_src_cancelled(void *data, struct zwp_primary_selection_source_v1 *src) {
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     if (app->prim_source == src) {
         app->prim_source = NULL;
         free(app->prim_owned_data);
@@ -678,7 +678,7 @@ static const struct zwp_primary_selection_source_v1_listener prim_src_listener =
     .cancelled = prim_src_cancelled,
 };
 
-void kdx_clipboard_set(KdxApp *app, const char *utf8, size_t len, bool primary) {
+void klio_clipboard_set(KlioApp *app, const char *utf8, size_t len, bool primary) {
     if (!app || !utf8) return;
     if (!primary) {
         if (!app->data_dev_mgr || !app->data_device) return;
@@ -723,7 +723,7 @@ void kdx_clipboard_set(KdxApp *app, const char *utf8, size_t len, bool primary) 
     }
 }
 
-char *kdx_clipboard_get(KdxApp *app, bool primary, size_t *out_len) {
+char *klio_clipboard_get(KlioApp *app, bool primary, size_t *out_len) {
     if (out_len) *out_len = 0;
     if (!app) return NULL;
 
@@ -795,7 +795,7 @@ char *kdx_clipboard_get(KdxApp *app, bool primary, size_t *out_len) {
     return buf;
 }
 
-void kdx_free_bytes(char *ptr) {
+void klio_free_bytes(char *ptr) {
     free(ptr);
 }
 
@@ -805,7 +805,7 @@ static void ti_leave(void *d, struct zwp_text_input_v3 *ti, struct wl_surface *s
 static void ti_preedit(void *d, struct zwp_text_input_v3 *ti, const char *t, int32_t cb, int32_t ce) { (void)d; (void)ti; (void)t; (void)cb; (void)ce; }
 static void ti_commit_string(void *data, struct zwp_text_input_v3 *ti, const char *text) {
     (void)ti;
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     free(app->ime_pending_commit);
     app->ime_pending_commit = text ? strdup(text) : NULL;
 }
@@ -813,7 +813,7 @@ static void ti_delete_surrounding(void *d, struct zwp_text_input_v3 *ti, uint32_
 static void ti_done(void *data, struct zwp_text_input_v3 *ti, uint32_t serial) {
     (void)ti;
     (void)serial;
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     if (app->ime_pending_commit && app_owns_win(app, app->kbd_focus) && app->cbs.on_ime_commit) {
         app->cbs.on_ime_commit(
             app->cbs.userdata,
@@ -837,7 +837,7 @@ static const struct zwp_text_input_v3_listener ti_listener = {
 
 // ---- Seat ----
 static void seat_capabilities(void *data, struct wl_seat *seat, uint32_t caps) {
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && !app->keyboard) {
         app->keyboard = wl_seat_get_keyboard(seat);
         wl_keyboard_add_listener(app->keyboard, &kbd_listener, app);
@@ -865,7 +865,7 @@ static const struct wl_seat_listener seat_listener = {
 // ---- Registry ----
 static void reg_global(void *data, struct wl_registry *reg, uint32_t name,
                        const char *iface, uint32_t version) {
-    KdxApp *app = (KdxApp *)data;
+    KlioApp *app = (KlioApp *)data;
     if (strcmp(iface, wl_compositor_interface.name) == 0) {
         uint32_t v = version < 4 ? version : 4;
         app->compositor = wl_registry_bind(reg, name, &wl_compositor_interface, v);
@@ -905,11 +905,11 @@ static const struct wl_registry_listener reg_listener = {
     .global_remove = reg_global_remove,
 };
 
-KdxApp *kdx_app_new(const KdxCallbacks *cbs) {
+KlioApp *klio_app_new(const KlioCallbacks *cbs) {
     struct wl_display *display = wl_display_connect(NULL);
     if (!display) return NULL;
 
-    KdxApp *app = (KdxApp *)calloc(1, sizeof(KdxApp));
+    KlioApp *app = (KlioApp *)calloc(1, sizeof(KlioApp));
     if (!app) {
         wl_display_disconnect(display);
         return NULL;
@@ -924,7 +924,7 @@ KdxApp *kdx_app_new(const KdxCallbacks *cbs) {
     wl_display_roundtrip(display);
 
     if (!app->compositor || !app->shm || !app->xdg_wm_base) {
-        kdx_app_destroy(app);
+        klio_app_destroy(app);
         return NULL;
     }
 
@@ -943,16 +943,16 @@ KdxApp *kdx_app_new(const KdxCallbacks *cbs) {
 
     app->cursor_theme = wl_cursor_theme_load(NULL, 24, app->shm);
     app->cursor_surface = wl_compositor_create_surface(app->compositor);
-    app->cur_cursor_kind = KDX_CURSOR_DEFAULT;
+    app->cur_cursor_kind = KLIO_CURSOR_DEFAULT;
 
     wl_display_roundtrip(display);
     return app;
 }
 
-void kdx_app_destroy(KdxApp *app) {
+void klio_app_destroy(KlioApp *app) {
     if (!app) return;
     while (app->windows) {
-        kdx_win_destroy(app->windows);
+        klio_win_destroy(app->windows);
     }
     if (app->cursor_surface) wl_surface_destroy(app->cursor_surface);
     if (app->cursor_theme) wl_cursor_theme_destroy(app->cursor_theme);
@@ -989,17 +989,17 @@ void kdx_app_destroy(KdxApp *app) {
     free(app);
 }
 
-int kdx_app_get_fd(KdxApp *app) { return wl_display_get_fd(app->display); }
-int kdx_app_prepare_read(KdxApp *app) { return wl_display_prepare_read(app->display); }
-int kdx_app_read_events(KdxApp *app) { return wl_display_read_events(app->display); }
-void kdx_app_cancel_read(KdxApp *app) { wl_display_cancel_read(app->display); }
-int kdx_app_dispatch_pending(KdxApp *app) { return wl_display_dispatch_pending(app->display); }
-int kdx_app_flush(KdxApp *app) { return wl_display_flush(app->display); }
-bool kdx_app_has_layer_shell(KdxApp *app) { return app && app->layer_shell != NULL; }
+int klio_app_get_fd(KlioApp *app) { return wl_display_get_fd(app->display); }
+int klio_app_prepare_read(KlioApp *app) { return wl_display_prepare_read(app->display); }
+int klio_app_read_events(KlioApp *app) { return wl_display_read_events(app->display); }
+void klio_app_cancel_read(KlioApp *app) { wl_display_cancel_read(app->display); }
+int klio_app_dispatch_pending(KlioApp *app) { return wl_display_dispatch_pending(app->display); }
+int klio_app_flush(KlioApp *app) { return wl_display_flush(app->display); }
+bool klio_app_has_layer_shell(KlioApp *app) { return app && app->layer_shell != NULL; }
 
 // ---- Window Listeners ----
 static void xdg_surf_configure(void *data, struct xdg_surface *surf, uint32_t serial) {
-    KdxWin *w = (KdxWin *)data;
+    KlioWin *w = (KlioWin *)data;
     xdg_surface_ack_configure(surf, serial);
     w->configured = true;
     if (w->app->cbs.on_configure) {
@@ -1014,14 +1014,14 @@ static const struct xdg_surface_listener xdg_surf_listener = {
 static void xdg_top_configure(void *data, struct xdg_toplevel *top, int32_t width, int32_t height, struct wl_array *states) {
     (void)top;
     (void)states;
-    KdxWin *w = (KdxWin *)data;
+    KlioWin *w = (KlioWin *)data;
     if (width > 0) w->width = width;
     if (height > 0) w->height = height;
 }
 
 static void xdg_top_close(void *data, struct xdg_toplevel *top) {
     (void)top;
-    KdxWin *w = (KdxWin *)data;
+    KlioWin *w = (KlioWin *)data;
     if (w->app->cbs.on_close) {
         w->app->cbs.on_close(w->app->cbs.userdata, w->id);
     }
@@ -1040,7 +1040,7 @@ static const struct zxdg_toplevel_decoration_v1_listener deco_listener = {
 };
 
 static void layer_configure(void *data, struct zwlr_layer_surface_v1 *ls, uint32_t serial, uint32_t width, uint32_t height) {
-    KdxWin *w = (KdxWin *)data;
+    KlioWin *w = (KlioWin *)data;
     zwlr_layer_surface_v1_ack_configure(ls, serial);
     if (width > 0) w->width = (int32_t)width;
     if (height > 0) w->height = (int32_t)height;
@@ -1052,7 +1052,7 @@ static void layer_configure(void *data, struct zwlr_layer_surface_v1 *ls, uint32
 
 static void layer_closed(void *data, struct zwlr_layer_surface_v1 *ls) {
     (void)ls;
-    KdxWin *w = (KdxWin *)data;
+    KlioWin *w = (KlioWin *)data;
     if (w->app->cbs.on_close) {
         w->app->cbs.on_close(w->app->cbs.userdata, w->id);
     }
@@ -1065,7 +1065,7 @@ static const struct zwlr_layer_surface_v1_listener layer_listener = {
 
 static void frac_preferred_scale(void *data, struct wp_fractional_scale_v1 *fs, uint32_t scale) {
     (void)fs;
-    KdxWin *w = (KdxWin *)data;
+    KlioWin *w = (KlioWin *)data;
     if (scale >= 60 && scale <= 600 && scale != w->scale_120) {
         w->scale_120 = scale;
         if (w->configured && w->app->cbs.on_configure) {
@@ -1078,10 +1078,10 @@ static const struct wp_fractional_scale_v1_listener frac_listener = {
     .preferred_scale = frac_preferred_scale,
 };
 
-KdxWin *kdx_win_create(KdxApp *app, uint64_t win_id, int kind, const char *app_id,
+KlioWin *klio_win_create(KlioApp *app, uint64_t win_id, int kind, const char *app_id,
                        const char *title, int32_t width, int32_t height) {
     if (!app || !app->compositor) return NULL;
-    KdxWin *w = (KdxWin *)calloc(1, sizeof(KdxWin));
+    KlioWin *w = (KlioWin *)calloc(1, sizeof(KlioWin));
     if (!w) return NULL;
 
     w->app = app;
@@ -1106,13 +1106,13 @@ KdxWin *kdx_win_create(KdxApp *app, uint64_t win_id, int kind, const char *app_i
         w->viewport = wp_viewporter_get_viewport(app->viewporter, w->surface);
     }
 
-    if (kind == KDX_WIN_LAYER_OVERLAY && app->layer_shell) {
+    if (kind == KLIO_WIN_LAYER_OVERLAY && app->layer_shell) {
         w->layer_surface = zwlr_layer_shell_v1_get_layer_surface(
             app->layer_shell,
             w->surface,
             NULL,
             ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY,
-            app_id ? app_id : "kadex.overlay"
+            app_id ? app_id : "klio.overlay"
         );
         zwlr_layer_surface_v1_set_size(w->layer_surface, (uint32_t)w->width, (uint32_t)w->height);
         zwlr_layer_surface_v1_set_anchor(w->layer_surface, 0); // centered
@@ -1121,7 +1121,7 @@ KdxWin *kdx_win_create(KdxApp *app, uint64_t win_id, int kind, const char *app_i
         );
         zwlr_layer_surface_v1_add_listener(w->layer_surface, &layer_listener, w);
     } else {
-        w->kind = KDX_WIN_XDG;
+        w->kind = KLIO_WIN_XDG;
         w->xdg_surface = xdg_wm_base_get_xdg_surface(app->xdg_wm_base, w->surface);
         xdg_surface_add_listener(w->xdg_surface, &xdg_surf_listener, w);
         w->xdg_toplevel = xdg_surface_get_toplevel(w->xdg_surface);
@@ -1144,13 +1144,13 @@ KdxWin *kdx_win_create(KdxApp *app, uint64_t win_id, int kind, const char *app_i
     return w;
 }
 
-void kdx_win_destroy(KdxWin *win) {
+void klio_win_destroy(KlioWin *win) {
     if (!win) return;
-    KdxApp *app = win->app;
+    KlioApp *app = win->app;
     if (app) {
         if (app->kbd_focus == win) app->kbd_focus = NULL;
         if (app->ptr_focus == win) app->ptr_focus = NULL;
-        KdxWin **pp = &app->windows;
+        KlioWin **pp = &app->windows;
         while (*pp) {
             if (*pp == win) {
                 *pp = win->next;
@@ -1176,20 +1176,20 @@ void kdx_win_destroy(KdxWin *win) {
     free(win);
 }
 
-void kdx_win_set_title(KdxWin *win, const char *title) {
+void klio_win_set_title(KlioWin *win, const char *title) {
     if (win && win->xdg_toplevel && title) {
         xdg_toplevel_set_title(win->xdg_toplevel, title);
     }
 }
 
-void kdx_win_start_move(KdxWin *win) {
+void klio_win_start_move(KlioWin *win) {
     if (win && win->xdg_toplevel && win->app->seat) {
         xdg_toplevel_move(win->xdg_toplevel, win->app->seat, win->app->last_button_serial);
     }
 }
 
 // ---- Painting ----
-bool kdx_win_begin_paint(KdxWin *win, KdxCanvas *out_canvas) {
+bool klio_win_begin_paint(KlioWin *win, KlioCanvas *out_canvas) {
     if (!win || !win->configured || !out_canvas) return false;
     int idx = !win->bufs[0].busy ? 0 : (!win->bufs[1].busy ? 1 : -1);
     // Both buffers are still held by the compositor: drawing now would overwrite pixels it may
@@ -1237,7 +1237,7 @@ bool kdx_win_begin_paint(KdxWin *win, KdxCanvas *out_canvas) {
     return true;
 }
 
-void kdx_win_end_paint(KdxWin *win, KdxCanvas *canvas) {
+void klio_win_end_paint(KlioWin *win, KlioCanvas *canvas) {
     if (!win || !canvas || !canvas->cr || win->active_buf < 0) return;
     cairo_t *cr = (cairo_t *)canvas->cr;
     cairo_surface_flush(win->cairo_surf);
@@ -1271,7 +1271,7 @@ static inline void set_rgb(cairo_t *cr, uint32_t rgb, double alpha) {
     cairo_set_source_rgba(cr, r, g, b, alpha);
 }
 
-void kdx_draw_rect(void *cr_p, double x, double y, double w, double h, uint32_t rgb, double alpha) {
+void klio_draw_rect(void *cr_p, double x, double y, double w, double h, uint32_t rgb, double alpha) {
     cairo_t *cr = (cairo_t *)cr_p;
     set_rgb(cr, rgb, alpha);
     cairo_rectangle(cr, x, y, w, h);
@@ -1289,14 +1289,14 @@ static void round_rect_path(cairo_t *cr, double x, double y, double w, double h,
     cairo_close_path(cr);
 }
 
-void kdx_draw_round_rect(void *cr_p, double x, double y, double w, double h, double r, uint32_t rgb, double alpha) {
+void klio_draw_round_rect(void *cr_p, double x, double y, double w, double h, double r, uint32_t rgb, double alpha) {
     cairo_t *cr = (cairo_t *)cr_p;
     set_rgb(cr, rgb, alpha);
     round_rect_path(cr, x, y, w, h, r);
     cairo_fill(cr);
 }
 
-void kdx_stroke_round_rect(void *cr_p, double x, double y, double w, double h, double r, double lw, uint32_t rgb, double alpha) {
+void klio_stroke_round_rect(void *cr_p, double x, double y, double w, double h, double r, double lw, uint32_t rgb, double alpha) {
     cairo_t *cr = (cairo_t *)cr_p;
     set_rgb(cr, rgb, alpha);
     cairo_set_line_width(cr, lw);
@@ -1304,13 +1304,13 @@ void kdx_stroke_round_rect(void *cr_p, double x, double y, double w, double h, d
     cairo_stroke(cr);
 }
 
-void kdx_clip_round_rect(void *cr_p, double x, double y, double w, double h, double r) {
+void klio_clip_round_rect(void *cr_p, double x, double y, double w, double h, double r) {
     cairo_t *cr = (cairo_t *)cr_p;
     round_rect_path(cr, x, y, w, h, r);
     cairo_clip(cr);
 }
 
-void kdx_stroke_circle(void *cr_p, double cx, double cy, double r, double lw, uint32_t rgb, double alpha) {
+void klio_stroke_circle(void *cr_p, double cx, double cy, double r, double lw, uint32_t rgb, double alpha) {
     cairo_t *cr = (cairo_t *)cr_p;
     set_rgb(cr, rgb, alpha);
     cairo_set_line_width(cr, lw);
@@ -1320,14 +1320,14 @@ void kdx_stroke_circle(void *cr_p, double cx, double cy, double r, double lw, ui
 }
 
 // Icon paths: build with move/line/curve/close, then stroke (round caps and joins).
-void kdx_path_begin(void *cr_p) { cairo_new_path((cairo_t *)cr_p); }
-void kdx_path_move(void *cr_p, double x, double y) { cairo_move_to((cairo_t *)cr_p, x, y); }
-void kdx_path_line(void *cr_p, double x, double y) { cairo_line_to((cairo_t *)cr_p, x, y); }
-void kdx_path_curve(void *cr_p, double x1, double y1, double x2, double y2, double x3, double y3) {
+void klio_path_begin(void *cr_p) { cairo_new_path((cairo_t *)cr_p); }
+void klio_path_move(void *cr_p, double x, double y) { cairo_move_to((cairo_t *)cr_p, x, y); }
+void klio_path_line(void *cr_p, double x, double y) { cairo_line_to((cairo_t *)cr_p, x, y); }
+void klio_path_curve(void *cr_p, double x1, double y1, double x2, double y2, double x3, double y3) {
     cairo_curve_to((cairo_t *)cr_p, x1, y1, x2, y2, x3, y3);
 }
-void kdx_path_close(void *cr_p) { cairo_close_path((cairo_t *)cr_p); }
-void kdx_path_stroke(void *cr_p, double lw, uint32_t rgb, double alpha) {
+void klio_path_close(void *cr_p) { cairo_close_path((cairo_t *)cr_p); }
+void klio_path_stroke(void *cr_p, double lw, uint32_t rgb, double alpha) {
     cairo_t *cr = (cairo_t *)cr_p;
     set_rgb(cr, rgb, alpha);
     cairo_set_line_width(cr, lw);
@@ -1340,7 +1340,7 @@ void kdx_path_stroke(void *cr_p, double lw, uint32_t rgb, double alpha) {
 
 // Makes a private font file visible to Pango without installing it system-wide.
 // Returns false (and changes nothing) if fontconfig rejects the file.
-bool kdx_font_register(const char *path) {
+bool klio_font_register(const char *path) {
     if (!path) return false;
     if (!FcConfigAppFontAddFile(NULL, (const FcChar8 *)path)) return false;
     PangoFontMap *map = pango_cairo_font_map_get_default();
@@ -1348,14 +1348,14 @@ bool kdx_font_register(const char *path) {
     return true;
 }
 
-void kdx_draw_circle(void *cr_p, double cx, double cy, double r, uint32_t rgb, double alpha) {
+void klio_draw_circle(void *cr_p, double cx, double cy, double r, uint32_t rgb, double alpha) {
     cairo_t *cr = (cairo_t *)cr_p;
     set_rgb(cr, rgb, alpha);
     cairo_arc(cr, cx, cy, r, 0, 2.0 * M_PI);
     cairo_fill(cr);
 }
 
-void kdx_draw_line(void *cr_p, double x1, double y1, double x2, double y2, double lw, uint32_t rgb, double alpha) {
+void klio_draw_line(void *cr_p, double x1, double y1, double x2, double y2, double lw, uint32_t rgb, double alpha) {
     cairo_t *cr = (cairo_t *)cr_p;
     set_rgb(cr, rgb, alpha);
     cairo_set_line_width(cr, lw);
@@ -1364,18 +1364,18 @@ void kdx_draw_line(void *cr_p, double x1, double y1, double x2, double y2, doubl
     cairo_stroke(cr);
 }
 
-void kdx_clip_rect(void *cr_p, double x, double y, double w, double h) {
+void klio_clip_rect(void *cr_p, double x, double y, double w, double h) {
     cairo_t *cr = (cairo_t *)cr_p;
     cairo_rectangle(cr, x, y, w, h);
     cairo_clip(cr);
 }
 
-void kdx_save(void *cr_p) { cairo_save((cairo_t *)cr_p); }
-void kdx_restore(void *cr_p) { cairo_restore((cairo_t *)cr_p); }
-void kdx_translate(void *cr_p, double tx, double ty) { cairo_translate((cairo_t *)cr_p, tx, ty); }
-void kdx_scale(void *cr_p, double sx, double sy) { cairo_scale((cairo_t *)cr_p, sx, sy); }
+void klio_save(void *cr_p) { cairo_save((cairo_t *)cr_p); }
+void klio_restore(void *cr_p) { cairo_restore((cairo_t *)cr_p); }
+void klio_translate(void *cr_p, double tx, double ty) { cairo_translate((cairo_t *)cr_p, tx, ty); }
+void klio_scale(void *cr_p, double sx, double sy) { cairo_scale((cairo_t *)cr_p, sx, sy); }
 
-KdxLayout *kdx_layout_new(void *cr_p, const char *font_family, double font_size_pt,
+KlioLayout *klio_layout_new(void *cr_p, const char *font_family, double font_size_pt,
                           const char *text, size_t text_len, int32_t wrap_width_px) {
     cairo_t *cr = (cairo_t *)cr_p;
     PangoLayout *pl = pango_cairo_create_layout(cr);
@@ -1394,39 +1394,39 @@ KdxLayout *kdx_layout_new(void *cr_p, const char *font_family, double font_size_
 
     pango_layout_set_text(pl, text ? text : "", (int)text_len);
 
-    KdxLayout *kl = (KdxLayout *)malloc(sizeof(KdxLayout));
+    KlioLayout *kl = (KlioLayout *)malloc(sizeof(KlioLayout));
     kl->layout = pl;
     return kl;
 }
 
 // UI chrome text: fractional glyph advances (no integer rounding) so small labels keep even spacing.
-void kdx_layout_set_subpixel(KdxLayout *kl) {
+void klio_layout_set_subpixel(KlioLayout *kl) {
     if (kl && kl->layout) {
         pango_context_set_round_glyph_positions(pango_layout_get_context(kl->layout), FALSE);
     }
 }
 
-void kdx_layout_free(KdxLayout *kl) {
+void klio_layout_free(KlioLayout *kl) {
     if (!kl) return;
     if (kl->layout) g_object_unref(kl->layout);
     free(kl);
 }
 
-void kdx_layout_get_size(KdxLayout *kl, double *out_w, double *out_h) {
+void klio_layout_get_size(KlioLayout *kl, double *out_w, double *out_h) {
     int w = 0, h = 0;
     pango_layout_get_pixel_size(kl->layout, &w, &h);
     if (out_w) *out_w = (double)w;
     if (out_h) *out_h = (double)h;
 }
 
-void kdx_layout_draw(void *cr_p, KdxLayout *kl, double x, double y, uint32_t rgb, double alpha) {
+void klio_layout_draw(void *cr_p, KlioLayout *kl, double x, double y, uint32_t rgb, double alpha) {
     cairo_t *cr = (cairo_t *)cr_p;
     set_rgb(cr, rgb, alpha);
     cairo_move_to(cr, x, y);
     pango_cairo_show_layout(cr, kl->layout);
 }
 
-void kdx_layout_index_to_pos(KdxLayout *kl, int byte_idx, double *out_x, double *out_y, double *out_h) {
+void klio_layout_index_to_pos(KlioLayout *kl, int byte_idx, double *out_x, double *out_y, double *out_h) {
     PangoRectangle pos;
     pango_layout_index_to_pos(kl->layout, byte_idx, &pos);
     if (out_x) *out_x = (double)pos.x / PANGO_SCALE;
@@ -1434,7 +1434,7 @@ void kdx_layout_index_to_pos(KdxLayout *kl, int byte_idx, double *out_x, double 
     if (out_h) *out_h = (double)pos.height / PANGO_SCALE;
 }
 
-int kdx_layout_xy_to_index(KdxLayout *kl, double x, double y) {
+int klio_layout_xy_to_index(KlioLayout *kl, double x, double y) {
     int idx = 0, trailing = 0;
     pango_layout_xy_to_index(kl->layout, (int)(x * PANGO_SCALE), (int)(y * PANGO_SCALE), &idx, &trailing);
     const char *text = pango_layout_get_text(kl->layout);
@@ -1449,7 +1449,7 @@ int kdx_layout_xy_to_index(KdxLayout *kl, double x, double y) {
     return idx;
 }
 
-void kdx_layout_draw_selection(void *cr_p, KdxLayout *kl, double ox, double oy,
+void klio_layout_draw_selection(void *cr_p, KlioLayout *kl, double ox, double oy,
                                int start_byte, int end_byte, uint32_t rgb, double alpha) {
     if (start_byte >= end_byte) return;
     cairo_t *cr = (cairo_t *)cr_p;
@@ -1485,25 +1485,25 @@ void kdx_layout_draw_selection(void *cr_p, KdxLayout *kl, double ox, double oy,
     pango_layout_iter_free(iter);
 }
 
-int kdx_hit_test(const char *font_family, double font_size_pt, const char *text,
+int klio_hit_test(const char *font_family, double font_size_pt, const char *text,
                  size_t text_len, int32_t wrap_width_px, double x, double y) {
     cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1);
     cairo_t *cr = cairo_create(s);
-    KdxLayout *kl = kdx_layout_new(cr, font_family, font_size_pt, text, text_len, wrap_width_px);
-    int idx = kdx_layout_xy_to_index(kl, x, y);
-    kdx_layout_free(kl);
+    KlioLayout *kl = klio_layout_new(cr, font_family, font_size_pt, text, text_len, wrap_width_px);
+    int idx = klio_layout_xy_to_index(kl, x, y);
+    klio_layout_free(kl);
     cairo_destroy(cr);
     cairo_surface_destroy(s);
     return idx;
 }
 
-double kdx_measure_line_height(const char *font_family, double font_size_pt) {
+double klio_measure_line_height(const char *font_family, double font_size_pt) {
     cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1);
     cairo_t *cr = cairo_create(s);
-    KdxLayout *kl = kdx_layout_new(cr, font_family, font_size_pt, "Ag", 2, -1);
+    KlioLayout *kl = klio_layout_new(cr, font_family, font_size_pt, "Ag", 2, -1);
     double w = 0, h = 18.0;
-    kdx_layout_get_size(kl, &w, &h);
-    kdx_layout_free(kl);
+    klio_layout_get_size(kl, &w, &h);
+    klio_layout_free(kl);
     cairo_destroy(cr);
     cairo_surface_destroy(s);
     return h > 6.0 ? h : 18.0;

@@ -1,7 +1,7 @@
 //! Windows theme detection (Registry AppsUseLightTheme) and RGB -> COLORREF conversion.
 
 #[cfg(target_os = "windows")]
-use kadex_core::config::ThemeMode;
+use klio_core::config::ThemeMode;
 
 #[cfg(target_os = "windows")]
 pub fn rgb_to_colorref(rgb: u32) -> u32 {

@@ -1,4 +1,4 @@
-//! Single-instance Unix domain socket IPC ($XDG_RUNTIME_DIR/kadex.sock).
+//! Single-instance Unix domain socket IPC ($XDG_RUNTIME_DIR/klio.sock).
 
 use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
@@ -7,7 +7,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use kadex_core::ipc::IpcCommand;
+use klio_core::ipc::IpcCommand;
 
 pub struct IpcServer {
     listener: UnixListener,
@@ -21,7 +21,7 @@ impl IpcServer {
             if UnixStream::connect(path).is_ok() {
                 return Err(io::Error::new(
                     io::ErrorKind::AddrInUse,
-                    "kadex daemon already running",
+                    "klio daemon already running",
                 ));
             }
             let _ = fs::remove_file(path);
@@ -77,7 +77,7 @@ impl Drop for IpcServer {
     }
 }
 
-/// Sends a single command to an already-running Kadex daemon.
+/// Sends a single command to an already-running Klio daemon.
 /// Returns `Ok(response)` if a daemon handled it, or `Err` if no daemon is running.
 pub fn send_command(socket_path: &Path, cmd: &IpcCommand) -> io::Result<String> {
     let mut stream = UnixStream::connect(socket_path)?;

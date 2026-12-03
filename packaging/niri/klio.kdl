@@ -1,9 +1,9 @@
-// Kadex — First-class Niri integration snippet
+// Klio Pad — First-class Niri integration snippet
 // Include in ~/.config/niri/config.kdl or paste directly into your config.
 
 // Floating sticky notes with compact fixed size and subtle translucency
 window-rule {
-    match app-id=r#"^kadex\.sticky$"#
+    match app-id=r#"^klio\.sticky$"#
     open-floating true
     default-column-width { fixed 360; }
     default-window-height { fixed 320; }
@@ -12,21 +12,21 @@ window-rule {
 
 // Regular files opened in File Mode tile naturally in Niri columns
 window-rule {
-    match app-id=r#"^kadex\.editor$"#
+    match app-id=r#"^klio\.editor$"#
     open-floating false
 }
 
 // Instant global hotkeys via Unix socket IPC (<15 ms)
 binds {
     // Show / hide all sticky notes
-    Mod+Shift+N { spawn "kadex" "toggle"; }
+    Mod+Shift+N { spawn "klio" "toggle"; }
 
     // Spawn a brand-new sticky note
-    Mod+Alt+N   { spawn "kadex" "new"; }
+    Mod+Alt+N   { spawn "klio" "new"; }
 
     // Toggle layer-shell overlay scratchpad above all workspaces (Esc to dismiss)
-    Mod+Ctrl+N  { spawn "kadex" "overlay"; }
+    Mod+Ctrl+N  { spawn "klio" "overlay"; }
 
-    // Fuzzy-pick any sticky note via fuzzel (zero extra RAM in kadex)
-    Mod+Shift+K { spawn "sh" "-c" "id=$(kadex list | fuzzel --dmenu --prompt='Kadex> ' | cut -f1); [ -n \"$id\" ] && kadex open \"$id\""; }
+    // Fuzzy-pick any sticky note via fuzzel (zero extra RAM in klio)
+    Mod+Shift+K { spawn "sh" "-c" "id=$(klio list | fuzzel --dmenu --prompt='Klio> ' | cut -f1); [ -n \"$id\" ] && klio open \"$id\""; }
 }

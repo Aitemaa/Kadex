@@ -1,4 +1,4 @@
-//! Native Wayland (`wl_shm` + Pango/Cairo + xkbcommon) backend for Kadex.
+//! Native Wayland (`wl_shm` + Pango/Cairo + xkbcommon) backend for Klio Pad.
 
 mod editor_view;
 mod ffi;
@@ -12,11 +12,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use kadex_core::config::{NoteWindowState, ThemeMode};
-use kadex_core::ipc::IpcCommand;
-use kadex_core::storage::{
-    load_text_file, save_text_file, AppPaths, Encoding, LineEnding, Storage,
-};
+use klio_core::config::{NoteWindowState, ThemeMode};
+use klio_core::ipc::IpcCommand;
+use klio_core::storage::{load_text_file, save_text_file, AppPaths, Encoding, LineEnding, Storage};
 
 use crate::editor_view::{EditorWindow, ViewAction, WindowMode, OVERLAY_INSET};
 use crate::ffi::*;
@@ -28,13 +26,13 @@ extern "C" fn handle_signal(_sig: c_int) {
     QUIT_REQUESTED.store(true, Ordering::SeqCst);
 }
 
-/// Fast-path IPC send to an existing Kadex daemon.
+/// Fast-path IPC send to an existing Klio daemon.
 pub fn try_send_ipc(cmd: &IpcCommand) -> Option<String> {
     let sock = AppPaths::default_socket_path();
     ipc_unix::send_command(&sock, cmd).ok()
 }
 
-/// Standalone `kadex list` fallback when no daemon is running.
+/// Standalone `klio list` fallback when no daemon is running.
 pub fn list_notes_offline() -> Result<String, String> {
     let storage = Storage::open().map_err(|e| e.to_string())?;
     let entries = storage.list_notes().map_err(|e| e.to_string())?;
@@ -58,7 +56,7 @@ struct RepeatKey {
 }
 
 struct Daemon {
-    app: *mut KdxApp,
+    app: *mut KlioApp,
     storage: Storage,
     windows: Vec<EditorWindow>,
     next_win_id: u64,
@@ -105,16 +103,16 @@ impl Daemon {
         title: &str,
         w: i32,
         h: i32,
-    ) -> *mut KdxWin {
+    ) -> *mut KlioWin {
         let (kind, app_id) = match mode {
-            WindowMode::Sticky { .. } => (KDX_WIN_XDG, "kadex.sticky"),
-            WindowMode::File { .. } => (KDX_WIN_XDG, "kadex.editor"),
-            WindowMode::Overlay { .. } => (KDX_WIN_LAYER_OVERLAY, "kadex.overlay"),
+            WindowMode::Sticky { .. } => (KLIO_WIN_XDG, "klio.sticky"),
+            WindowMode::File { .. } => (KLIO_WIN_XDG, "klio.editor"),
+            WindowMode::Overlay { .. } => (KLIO_WIN_LAYER_OVERLAY, "klio.overlay"),
         };
         let c_app_id = CString::new(app_id).unwrap();
-        let c_title = CString::new(title).unwrap_or_else(|_| CString::new("Kadex").unwrap());
+        let c_title = CString::new(title).unwrap_or_else(|_| CString::new("Klio").unwrap());
         unsafe {
-            kdx_win_create(
+            klio_win_create(
                 self.app,
                 id,
                 kind,
@@ -167,7 +165,7 @@ impl Daemon {
         let mode = WindowMode::Sticky {
             note_id: id_str.clone(),
         };
-        let handle = self.create_native_surface(win_id, &mode, "Kadex Note", width, height);
+        let handle = self.create_native_surface(win_id, &mode, "Klio Note", width, height);
 
         let win = EditorWindow::new(
             win_id,
@@ -230,7 +228,7 @@ impl Daemon {
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("Untitled");
-        let title = format!("{name} — Kadex");
+        let title = format!("{name} — Klio");
         let handle = self.create_native_surface(win_id, &mode, &title, w, h);
 
         let win = EditorWindow::new(
@@ -255,7 +253,7 @@ impl Daemon {
             self.flush_window(pos);
             let w = self.windows.remove(pos);
             if !w.handle.is_null() {
-                unsafe { kdx_win_destroy(w.handle) };
+                unsafe { klio_win_destroy(w.handle) };
             }
             return;
         }
@@ -266,7 +264,7 @@ impl Daemon {
         // The surface carries a transparent margin for the panel's drop shadow.
         let w = 560 + 2 * OVERLAY_INSET;
         let h = 380 + 2 * OVERLAY_INSET;
-        let handle = self.create_native_surface(win_id, &mode, "Kadex Scratchpad", w, h);
+        let handle = self.create_native_surface(win_id, &mode, "Klio Scratchpad", w, h);
         let win = EditorWindow::new(
             win_id,
             mode,
@@ -313,7 +311,7 @@ impl Daemon {
             if self.windows[i].is_sticky() {
                 self.flush_window(i);
                 if !self.windows[i].handle.is_null() {
-                    unsafe { kdx_win_destroy(self.windows[i].handle) };
+                    unsafe { klio_win_destroy(self.windows[i].handle) };
                     self.windows[i].handle = std::ptr::null_mut();
                 }
                 self.windows[i].visible = false;
@@ -462,7 +460,7 @@ impl Daemon {
                     self.flush_window(pos);
                     let w = self.windows.remove(pos);
                     if !w.handle.is_null() {
-                        unsafe { kdx_win_destroy(w.handle) };
+                        unsafe { klio_win_destroy(w.handle) };
                     }
                 }
                 let _ = self.storage.archive_note(&note_id);
@@ -489,7 +487,7 @@ impl Daemon {
             ViewAction::StartDrag => {
                 if let Some(w) = self.windows.iter().find(|w| w.id == win_id) {
                     if !w.handle.is_null() {
-                        unsafe { kdx_win_start_move(w.handle) };
+                        unsafe { klio_win_start_move(w.handle) };
                     }
                 }
             }
@@ -505,7 +503,7 @@ impl Daemon {
             WindowMode::Sticky { .. } => {
                 // Hide sticky note surface while keeping note persisted in daemon
                 if !self.windows[pos].handle.is_null() {
-                    unsafe { kdx_win_destroy(self.windows[pos].handle) };
+                    unsafe { klio_win_destroy(self.windows[pos].handle) };
                     self.windows[pos].handle = std::ptr::null_mut();
                 }
                 self.windows[pos].visible = false;
@@ -516,7 +514,7 @@ impl Daemon {
             WindowMode::Overlay { .. } | WindowMode::File { .. } => {
                 let w = self.windows.remove(pos);
                 if !w.handle.is_null() {
-                    unsafe { kdx_win_destroy(w.handle) };
+                    unsafe { klio_win_destroy(w.handle) };
                 }
                 self.active_repeat = None;
                 self.maybe_exit_if_empty();
@@ -696,7 +694,7 @@ extern "C" fn cb_key(
     d.apply_view_action(win_id, action);
 
     // Arm key repeat for non-modifier repeatable keys
-    let is_shortcut = (mods & (KDX_MOD_CTRL | KDX_MOD_ALT | KDX_MOD_SUPER)) != 0;
+    let is_shortcut = (mods & (KLIO_MOD_CTRL | KLIO_MOD_ALT | KLIO_MOD_SUPER)) != 0;
     let still_shown = d.windows.iter().any(|w| w.id == win_id && w.visible);
     if !is_shortcut && !is_modifier_sym && still_shown && d.repeat_rate > 0 {
         let delay = d.repeat_delay_ms.max(150) as u64;
@@ -839,7 +837,7 @@ pub fn run_daemon(initial_cmd: IpcCommand) -> Result<(), String> {
         caret_next_blink: None,
     });
 
-    let cbs = KdxCallbacks {
+    let cbs = KlioCallbacks {
         userdata: (&mut *daemon as *mut Daemon) as *mut c_void,
         on_configure: Some(cb_configure),
         on_close: Some(cb_close),
@@ -852,7 +850,7 @@ pub fn run_daemon(initial_cmd: IpcCommand) -> Result<(), String> {
         on_repeat_info: Some(cb_repeat_info),
     };
 
-    let app = unsafe { kdx_app_new(&cbs) };
+    let app = unsafe { klio_app_new(&cbs) };
     if app.is_null() {
         return Err(String::from(
             "failed to connect to Wayland display (is WAYLAND_DISPLAY set?)",
@@ -862,14 +860,14 @@ pub fn run_daemon(initial_cmd: IpcCommand) -> Result<(), String> {
 
     let tfd = unsafe { timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC) };
     if tfd < 0 {
-        unsafe { kdx_app_destroy(app) };
+        unsafe { klio_app_destroy(app) };
         return Err(String::from("failed to create timerfd"));
     }
 
     // Execute initial CLI command
     let _ = daemon.handle_ipc_command(initial_cmd);
 
-    let wl_fd = unsafe { kdx_app_get_fd(app) };
+    let wl_fd = unsafe { klio_app_get_fd(app) };
     let ipc_fd = ipc.raw_fd();
 
     // Pure blocking poll() event loop — 0.0% idle CPU
@@ -877,17 +875,17 @@ pub fn run_daemon(initial_cmd: IpcCommand) -> Result<(), String> {
         daemon.paint_dirty();
 
         unsafe {
-            while kdx_app_prepare_read(app) != 0 {
-                if kdx_app_dispatch_pending(app) < 0 {
+            while klio_app_prepare_read(app) != 0 {
+                if klio_app_dispatch_pending(app) < 0 {
                     daemon.running = false;
                     break;
                 }
             }
             if !daemon.running {
-                kdx_app_cancel_read(app);
+                klio_app_cancel_read(app);
                 break;
             }
-            kdx_app_flush(app);
+            klio_app_flush(app);
         }
 
         arm_timerfd(tfd, daemon.next_deadline());
@@ -912,21 +910,21 @@ pub fn run_daemon(initial_cmd: IpcCommand) -> Result<(), String> {
 
         let r = unsafe { poll(fds.as_mut_ptr(), fds.len() as u64, -1) };
         if r < 0 {
-            unsafe { kdx_app_cancel_read(app) };
+            unsafe { klio_app_cancel_read(app) };
             continue;
         }
 
         if (fds[0].revents & POLLIN) != 0 {
-            if unsafe { kdx_app_read_events(app) } < 0 {
+            if unsafe { klio_app_read_events(app) } < 0 {
                 daemon.running = false;
                 break;
             }
-            if unsafe { kdx_app_dispatch_pending(app) } < 0 {
+            if unsafe { klio_app_dispatch_pending(app) } < 0 {
                 daemon.running = false;
                 break;
             }
         } else {
-            unsafe { kdx_app_cancel_read(app) };
+            unsafe { klio_app_cancel_read(app) };
         }
 
         if (fds[1].revents & POLLIN) != 0 {
@@ -943,7 +941,7 @@ pub fn run_daemon(initial_cmd: IpcCommand) -> Result<(), String> {
     daemon.flush_all_sticky();
     unsafe {
         close(tfd);
-        kdx_app_destroy(app);
+        klio_app_destroy(app);
     }
     Ok(())
 }

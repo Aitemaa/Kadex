@@ -1,8 +1,8 @@
 //! Private UI font: Archivo Medium (SIL OFL 1.1, Latin subset) is embedded in the binary and made
 //! visible to Pango/fontconfig for this process only; nothing is installed system-wide.
 //!
-//! The font bytes are written once to `$XDG_RUNTIME_DIR/kadex/` (tmpfs, per login session), or
-//! `$XDG_CACHE_HOME/kadex/` / `~/.cache/kadex/` when there is no runtime dir, and registered with
+//! The font bytes are written once to `$XDG_RUNTIME_DIR/klio/` (tmpfs, per login session), or
+//! `$XDG_CACHE_HOME/klio/` / `~/.cache/klio/` when there is no runtime dir, and registered with
 //! `FcConfigAppFontAddFile` (works on every Pango version). If anything fails the UI silently falls
 //! back to the system `sans-serif`, because [`UI_FAMILY`] lists it as the second choice.
 
@@ -11,7 +11,7 @@ use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
 
-use crate::ffi::kdx_font_register;
+use crate::ffi::klio_font_register;
 
 const ARCHIVO_MEDIUM: &[u8] = include_bytes!("../../../assets/fonts/Archivo-Medium.ttf");
 const FILE_NAME: &str = "Archivo-Medium.ttf";
@@ -28,7 +28,7 @@ fn target_dir() -> Option<PathBuf> {
     let base = env("XDG_RUNTIME_DIR")
         .or_else(|| env("XDG_CACHE_HOME"))
         .or_else(|| env("HOME").map(|h| h.join(".cache")))?;
-    Some(base.join("kadex"))
+    Some(base.join("klio"))
 }
 
 fn materialize() -> Option<PathBuf> {
@@ -57,5 +57,5 @@ pub fn register_ui_font() -> bool {
     let Ok(c_path) = CString::new(path.as_os_str().as_encoded_bytes()) else {
         return false;
     };
-    unsafe { kdx_font_register(c_path.as_ptr()) }
+    unsafe { klio_font_register(c_path.as_ptr()) }
 }

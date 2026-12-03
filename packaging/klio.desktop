@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
-Name=Kadex
+Name=Klio Pad
 GenericName=Notepad & Sticky Notes
 Comment=Ultra-lean native Rust Notepad & Sticky Notes
-Exec=kadex %F
-Icon=kadex
+Exec=klio %F
+Icon=klio
 Terminal=false
 Categories=Utility;TextEditor;
 MimeType=text/plain;text/markdown;
 StartupNotify=false
-StartupWMClass=kadex.editor
+StartupWMClass=klio.editor

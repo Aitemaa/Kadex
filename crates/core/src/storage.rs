@@ -141,16 +141,17 @@ pub fn encode_bytes(text: &str, encoding: Encoding, line_ending: LineEnding) -> 
 }
 
 fn decode_utf16(bytes: &[u8], le: bool) -> String {
-    let mut units = Vec::with_capacity(bytes.len() / 2);
-    let mut chunks = bytes.chunks_exact(2);
-    for c in &mut chunks {
-        let u = if le {
-            u16::from_le_bytes([c[0], c[1]])
-        } else {
-            u16::from_be_bytes([c[0], c[1]])
-        };
-        units.push(u);
-    }
+    let (chunks, _) = bytes.as_chunks::<2>();
+    let units: Vec<u16> = chunks
+        .iter()
+        .map(|&c| {
+            if le {
+                u16::from_le_bytes(c)
+            } else {
+                u16::from_be_bytes(c)
+            }
+        })
+        .collect();
     String::from_utf16_lossy(&units)
 }
 
@@ -169,11 +170,8 @@ pub fn atomic_write(path: &Path, data: &[u8]) -> io::Result<()> {
 
     let pid = std::process::id();
     let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("file");
-    let tmp_path = parent.join(format!(".{file_name}.kadex.{pid}.{seq}.tmp"));
+    let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+    let tmp_path = parent.join(format!(".{file_name}.klio.{pid}.{seq}.tmp"));
 
     let write_res = (|| -> io::Result<()> {
         let mut f = File::create(&tmp_path)?;
@@ -253,7 +251,7 @@ impl AppPaths {
             let base = env::var_os("APPDATA")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("."))
-                .join("kadex");
+                .join("klio");
             let notes_dir = custom_notes_dir
                 .map(PathBuf::from)
                 .unwrap_or_else(|| base.join("notes"));
@@ -263,7 +261,7 @@ impl AppPaths {
                 state_file: base.join("state.ini"),
                 notes_dir,
                 archive_dir,
-                socket_path: base.join("kadex.sock"),
+                socket_path: base.join("klio.sock"),
                 portable: false,
             }
         }
@@ -277,17 +275,17 @@ impl AppPaths {
                 .filter(|v| !v.is_empty())
                 .map(PathBuf::from)
                 .unwrap_or_else(|| home.join(".config"))
-                .join("kadex");
+                .join("klio");
             let data_base = env::var_os("XDG_DATA_HOME")
                 .filter(|v| !v.is_empty())
                 .map(PathBuf::from)
                 .unwrap_or_else(|| home.join(".local/share"))
-                .join("kadex");
+                .join("klio");
             let state_base = env::var_os("XDG_STATE_HOME")
                 .filter(|v| !v.is_empty())
                 .map(PathBuf::from)
                 .unwrap_or_else(|| home.join(".local/state"))
-                .join("kadex");
+                .join("klio");
             let notes_dir = custom_notes_dir
                 .map(PathBuf::from)
                 .unwrap_or_else(|| data_base.join("notes"));
@@ -305,9 +303,9 @@ impl AppPaths {
 
     pub fn default_socket_path() -> PathBuf {
         if let Some(rt) = env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()) {
-            PathBuf::from(rt).join("kadex.sock")
+            PathBuf::from(rt).join("klio.sock")
         } else {
-            PathBuf::from("/tmp").join("kadex.sock")
+            PathBuf::from("/tmp").join("klio.sock")
         }
     }
 
@@ -425,7 +423,11 @@ impl Storage {
                 modified_secs,
             });
         }
-        entries.sort_by(|a, b| b.modified_secs.cmp(&a.modified_secs).then_with(|| a.id.cmp(&b.id)));
+        entries.sort_by(|a, b| {
+            b.modified_secs
+                .cmp(&a.modified_secs)
+                .then_with(|| a.id.cmp(&b.id))
+        });
         Ok(entries)
     }
 
@@ -493,7 +495,7 @@ mod tests {
 
     #[test]
     fn utf16_and_crlf_roundtrip() {
-        let original = "Hello\nKadex 🌍";
+        let original = "Hello\nKlio 🌍";
         let bytes = encode_bytes(original, Encoding::Utf16Le, LineEnding::CrLf);
         assert!(bytes.starts_with(&[0xFF, 0xFE]));
         let loaded = decode_bytes(&bytes);
@@ -504,14 +506,14 @@ mod tests {
 
     #[test]
     fn archive_stays_inside_archive_dir() {
-        let dir = env::temp_dir().join(format!("kadex-archive-test-{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("klio-archive-test-{}", std::process::id()));
         let notes_dir = dir.join("notes");
         let paths = AppPaths {
             config_file: dir.join("config.ini"),
             state_file: dir.join("state.ini"),
             archive_dir: notes_dir.join("archive"),
             notes_dir,
-            socket_path: dir.join("kadex.sock"),
+            socket_path: dir.join("klio.sock"),
             portable: true,
         };
         paths.ensure_dirs().unwrap();
@@ -530,7 +532,7 @@ mod tests {
 
     #[test]
     fn atomic_write_creates_clean_file() {
-        let dir = env::temp_dir().join(format!("kadex-test-{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("klio-test-{}", std::process::id()));
         let target = dir.join("sample.txt");
         atomic_write(&target, b"hello atomic").unwrap();
         assert_eq!(fs::read_to_string(&target).unwrap(), "hello atomic");

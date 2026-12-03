@@ -190,15 +190,15 @@ mod tests {
 
     #[test]
     fn find_and_replace_case_insensitive() {
-        let text = "Kadex is fast. KADEX is lean.";
-        let m1 = find_next(text, "kadex", 0, false).unwrap();
-        assert_eq!((m1.start, m1.end), (0, 5));
-        let m2 = find_next(text, "kadex", m1.end, false).unwrap();
-        assert_eq!((m2.start, m2.end), (15, 20));
-        let m3 = find_next(text, "kadex", m2.end, false).unwrap();
-        assert_eq!((m3.start, m3.end), (0, 5)); // wrap
+        let text = "Klio is fast. KLIO is lean.";
+        let m1 = find_next(text, "klio", 0, false).unwrap();
+        assert_eq!((m1.start, m1.end), (0, 4));
+        let m2 = find_next(text, "klio", m1.end, false).unwrap();
+        assert_eq!((m2.start, m2.end), (14, 18));
+        let m3 = find_next(text, "klio", m2.end, false).unwrap();
+        assert_eq!((m3.start, m3.end), (0, 4)); // wrap
 
-        let (replaced, count) = replace_all(text, "kadex", "Note", false);
+        let (replaced, count) = replace_all(text, "klio", "Note", false);
         assert_eq!(count, 2);
         assert_eq!(replaced, "Note is fast. Note is lean.");
     }

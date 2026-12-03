@@ -1,10 +1,10 @@
 [package]
-name = "kadex-platform-wl"
+name = "klio-platform-wl"
 version = "0.1.2"
 edition = "2021"
 authors = ["Ignatius Karel"]
-description = "Ultra-lean native Wayland (wl_shm + Pango/Cairo + xkbcommon) frontend for Kadex"
+description = "Ultra-lean native Wayland (wl_shm + Pango/Cairo + xkbcommon) frontend for Klio Pad"
 license = "MIT"
 
 [dependencies]
-kadex-core = { path = "../core" }
+klio-core = { path = "../core" }

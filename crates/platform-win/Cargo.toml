@@ -1,13 +1,13 @@
 [package]
-name = "kadex-platform-win"
+name = "klio-platform-win"
 version = "0.1.2"
 edition = "2021"
 authors = ["Ignatius Karel"]
-description = "Pure Win32 + MSFTEDIT_CLASS (RichEdit) + GDI + DWM frontend for Kadex"
+description = "Pure Win32 + MSFTEDIT_CLASS (RichEdit) + GDI + DWM frontend for Klio Pad"
 license = "MIT"
 
 [dependencies]
-kadex-core = { path = "../core" }
+klio-core = { path = "../core" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.59", features = [

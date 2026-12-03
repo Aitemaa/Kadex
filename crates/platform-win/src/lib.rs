@@ -1,4 +1,4 @@
-//! Pure Win32 + RichEdit + DWM + Tray + Global Hotkey + Named Mutex backend for Kadex.
+//! Pure Win32 + RichEdit + DWM + Tray + Global Hotkey + Named Mutex backend for Klio Pad.
 
 mod gdip;
 mod theme;
@@ -6,7 +6,7 @@ mod theme;
 mod window;
 
 #[cfg(not(target_os = "windows"))]
-use kadex_core::ipc::IpcCommand;
+use klio_core::ipc::IpcCommand;
 
 #[cfg(not(target_os = "windows"))]
 pub fn try_send_ipc(_cmd: &IpcCommand) -> Option<String> {
@@ -24,9 +24,9 @@ mod win_impl {
     use std::ffi::c_void;
     use std::path::PathBuf;
 
-    use kadex_core::config::NoteWindowState;
-    use kadex_core::ipc::IpcCommand;
-    use kadex_core::storage::{load_text_file, save_text_file, Encoding, LineEnding, Storage};
+    use klio_core::config::NoteWindowState;
+    use klio_core::ipc::IpcCommand;
+    use klio_core::storage::{load_text_file, save_text_file, Encoding, LineEnding, Storage};
 
     use windows_sys::Win32::Foundation::{
         GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
@@ -62,13 +62,13 @@ mod win_impl {
         HeaderHit, NoteWindow, WinMode, NOTE_CLASS_NAME, TIMER_AUTOSAVE,
     };
 
-    const MUTEX_NAME: &str = "Local\\KadexSingleInstanceMutex";
-    const IPC_CLASS_NAME: &str = "KadexIpcHostWindow";
+    const MUTEX_NAME: &str = "Local\\KlioSingleInstanceMutex";
+    const IPC_CLASS_NAME: &str = "KlioIpcHostWindow";
     const HOTKEY_TOGGLE_ID: i32 = 1;
     const WM_TRAY_ICON: u32 = WM_APP + 1;
     /// Sent by `TrackMouseEvent(TME_LEAVE)` when the pointer leaves the client area.
     const WM_MOUSELEAVE: u32 = 0x02A3;
-    const COPYDATA_MAGIC: usize = 0x4B44_5831; // "KDX1"
+    const COPYDATA_MAGIC: usize = 0x4B4C_494F; // "KLIO"
 
     struct WinDaemon {
         storage: Storage,
@@ -210,7 +210,7 @@ mod win_impl {
             nid.uFlags = NIF_MESSAGE | NIF_TIP | NIF_ICON;
             nid.hIcon = app_icon(hinst, true);
             nid.uCallbackMessage = WM_TRAY_ICON;
-            let tip = to_wide_null("Kadex — Sticky Notes & Notepad");
+            let tip = to_wide_null("Klio — Sticky Notes & Notepad");
             for (dst, &src) in nid.szTip.iter_mut().zip(tip.iter()) {
                 *dst = src;
             }
@@ -362,7 +362,7 @@ mod win_impl {
             WinMode::Sticky {
                 note_id: id.clone(),
             },
-            "Kadex Note",
+            "Klio Note",
             x,
             y,
             w,
@@ -400,7 +400,7 @@ mod win_impl {
             (String::new(), Encoding::Utf8, LineEnding::CrLf)
         };
         let title = format!(
-            "{} — Kadex",
+            "{} — Klio",
             path.file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or("Untitled")
@@ -551,7 +551,7 @@ mod win_impl {
         }
         let new_w = to_wide_null("New note");
         let toggle_w = to_wide_null("Show / hide notes");
-        let quit_w = to_wide_null("Quit Kadex");
+        let quit_w = to_wide_null("Quit Klio");
         AppendMenuW(menu, MF_STRING, TRAY_CMD_NEW, new_w.as_ptr());
         AppendMenuW(menu, MF_STRING, TRAY_CMD_TOGGLE, toggle_w.as_ptr());
         AppendMenuW(menu, MF_STRING, TRAY_CMD_QUIT, quit_w.as_ptr());

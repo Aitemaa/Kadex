@@ -1,4 +1,4 @@
-//! Lucide-style stroked icons on a 24-unit grid (the Kavox family icon language).
+//! Lucide-style stroked icons on a 24-unit grid (the K·A·R·E·L·I suite icon language).
 //!
 //! Every icon is drawn with a 2.0-unit stroke, round caps and round joins. Arcs are pre-converted
 //! to cubic Béziers so both frontends (Cairo on Wayland, GDI+ on Windows) share one tiny data
