@@ -39,7 +39,7 @@ mod win_impl {
     };
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         GetKeyState, RegisterHotKey, UnregisterHotKey, MOD_ALT, MOD_CONTROL, VK_ADD, VK_CONTROL,
-        VK_MENU, VK_OEM_MINUS, VK_OEM_PLUS, VK_SUBTRACT,
+        VK_ESCAPE, VK_F11, VK_MENU, VK_OEM_MINUS, VK_OEM_PLUS, VK_SHIFT, VK_SUBTRACT,
     };
     use windows_sys::Win32::UI::Shell::{
         Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW,
@@ -48,12 +48,13 @@ mod win_impl {
         AllowSetForegroundWindow, AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
         DestroyMenu, DispatchMessageW, FindWindowExW, GetAncestor, GetCursorPos, GetMessageW,
         GetSystemMetrics, LoadIconW, LoadImageW, PostQuitMessage, RegisterClassW, SendMessageW,
-        SetForegroundWindow, SetWindowPos, TrackPopupMenu, TranslateMessage, ASFW_ANY, EN_CHANGE,
-        GA_ROOT, HICON, HWND_MESSAGE, IDI_APPLICATION, IMAGE_ICON, LR_DEFAULTCOLOR, MF_STRING, MSG,
-        SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON, SWP_NOACTIVATE, SWP_NOZORDER,
-        TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_APP, WM_CLOSE, WM_COMMAND, WM_COPYDATA, WM_DESTROY,
-        WM_DPICHANGED, WM_ENDSESSION, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
-        WM_MOUSEMOVE, WM_PAINT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SIZE, WM_TIMER, WNDCLASSW,
+        SetForegroundWindow, SetWindowPos, TrackPopupMenu, TranslateMessage, ASFW_ANY, CS_DBLCLKS,
+        EN_CHANGE, GA_ROOT, HICON, HWND_MESSAGE, IDI_APPLICATION, IMAGE_ICON, LR_DEFAULTCOLOR,
+        MF_STRING, MINMAXINFO, MSG, SIZE_MINIMIZED, SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON,
+        SWP_NOACTIVATE, SWP_NOZORDER, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_APP, WM_CLOSE, WM_COMMAND,
+        WM_COPYDATA, WM_DESTROY, WM_DPICHANGED, WM_ENDSESSION, WM_GETMINMAXINFO, WM_HOTKEY,
+        WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT,
+        WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SIZE, WM_TIMER, WNDCLASSW,
     };
 
     use crate::theme::{detect_dark_mode, to_wide_null};
@@ -171,6 +172,7 @@ mod win_impl {
 
             let note_cls = to_wide_null(NOTE_CLASS_NAME);
             let wc_note = WNDCLASSW {
+                style: CS_DBLCLKS,
                 lpfnWndProc: Some(note_wnd_proc),
                 hInstance: hinst,
                 hIcon: app_icon(hinst, false),
@@ -261,7 +263,10 @@ mod win_impl {
                 IpcCommand::OpenNote(id) => spawn_sticky(d, Some(id)),
                 IpcCommand::OpenFile(path) => open_file(d, &path),
                 IpcCommand::Toggle => {
-                    if d.windows.iter().any(|w| w.is_sticky() && w.is_visible()) {
+                    if d.windows
+                        .iter()
+                        .any(|w| w.is_sticky() && w.is_visible() && !w.is_minimized())
+                    {
                         hide_all_sticky(d);
                     } else {
                         activate(d);
@@ -514,17 +519,33 @@ mod win_impl {
     /// Keystrokes go to the focused RichEdit child, not to the note window, so Ctrl shortcuts
     /// are picked out of the message loop before dispatch. Returns true when handled.
     unsafe fn handle_shortcut(msg: &MSG) -> bool {
-        let ctrl = (GetKeyState(VK_CONTROL as i32) as u16 & 0x8000) != 0;
-        let alt = (GetKeyState(VK_MENU as i32) as u16 & 0x8000) != 0;
-        if !ctrl || alt || msg.hwnd.is_null() {
+        if msg.hwnd.is_null() {
             return false;
         }
+        let ctrl = (GetKeyState(VK_CONTROL as i32) as u16 & 0x8000) != 0;
+        let alt = (GetKeyState(VK_MENU as i32) as u16 & 0x8000) != 0;
+        let shift = (GetKeyState(VK_SHIFT as i32) as u16 & 0x8000) != 0;
         let root = GetAncestor(msg.hwnd, GA_ROOT);
         let Some(note) = window_from_hwnd(root) else {
             return false;
         };
         let vk = msg.wParam as u16;
+        if !ctrl && !alt && !shift {
+            if vk == VK_F11 {
+                note.toggle_fullscreen();
+                return true;
+            }
+            if vk == VK_ESCAPE && note.fullscreen {
+                note.toggle_fullscreen();
+                return true;
+            }
+            return false;
+        }
+        if !ctrl || alt {
+            return false;
+        }
         match vk {
+            0x4D if !shift => note.minimize(),             // Ctrl+M
             0x4E => handle_command(IpcCommand::NewSticky), // Ctrl+N
             0x53 => save_note_window(root),                // Ctrl+S
             0x54 => note.toggle_pin(),                     // Ctrl+T
@@ -621,9 +642,23 @@ mod win_impl {
         lparam: LPARAM,
     ) -> LRESULT {
         match msg {
-            WM_SIZE => {
+            WM_GETMINMAXINFO => {
                 if let Some(note) = window_from_hwnd(hwnd) {
-                    note.layout_children();
+                    if note.is_sticky() && !note.fullscreen {
+                        let mmi = &mut *(lparam as *mut MINMAXINFO);
+                        let (min_w, min_h) = note.min_track_size();
+                        mmi.ptMinTrackSize.x = min_w;
+                        mmi.ptMinTrackSize.y = min_h;
+                        return 0;
+                    }
+                }
+                DefWindowProcW(hwnd, msg, wparam, lparam)
+            }
+            WM_SIZE => {
+                if wparam != SIZE_MINIMIZED as usize {
+                    if let Some(note) = window_from_hwnd(hwnd) {
+                        note.layout_children();
+                    }
                 }
                 0
             }
@@ -709,13 +744,32 @@ mod win_impl {
                                 });
                             }
                         }
+                        HeaderHit::Minimize => note.minimize(),
+                        HeaderHit::Fullscreen => note.toggle_fullscreen(),
                         HeaderHit::Close => {
                             SendMessageW(hwnd, WM_CLOSE, 0, 0);
                         }
-                        HeaderHit::Drag => note.begin_drag(),
+                        HeaderHit::Drag => {
+                            if !note.fullscreen {
+                                note.begin_drag();
+                            }
+                        }
                         HeaderHit::None => {}
                     }
                     return 0;
+                }
+                DefWindowProcW(hwnd, msg, wparam, lparam)
+            }
+            WM_LBUTTONDBLCLK => {
+                if let Some(note) = window_from_hwnd(hwnd) {
+                    let pt = POINT {
+                        x: (lparam & 0xFFFF) as i16 as i32,
+                        y: ((lparam >> 16) & 0xFFFF) as i16 as i32,
+                    };
+                    if note.hit_test_header(pt) == HeaderHit::Drag {
+                        note.toggle_fullscreen();
+                        return 0;
+                    }
                 }
                 DefWindowProcW(hwnd, msg, wparam, lparam)
             }

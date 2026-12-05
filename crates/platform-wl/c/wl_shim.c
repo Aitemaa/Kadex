@@ -45,8 +45,11 @@ struct KlioWin {
     int kind;
     int32_t width;
     int32_t height;
+    int32_t normal_width;
+    int32_t normal_height;
     uint32_t scale_120;
     bool configured;
+    bool fullscreen;
 
     struct wl_surface *surface;
     struct xdg_surface *xdg_surface;
@@ -1003,7 +1006,7 @@ static void xdg_surf_configure(void *data, struct xdg_surface *surf, uint32_t se
     xdg_surface_ack_configure(surf, serial);
     w->configured = true;
     if (w->app->cbs.on_configure) {
-        w->app->cbs.on_configure(w->app->cbs.userdata, w->id, w->width, w->height, w->scale_120);
+        w->app->cbs.on_configure(w->app->cbs.userdata, w->id, w->width, w->height, w->scale_120, w->fullscreen);
     }
 }
 
@@ -1013,10 +1016,39 @@ static const struct xdg_surface_listener xdg_surf_listener = {
 
 static void xdg_top_configure(void *data, struct xdg_toplevel *top, int32_t width, int32_t height, struct wl_array *states) {
     (void)top;
-    (void)states;
     KlioWin *w = (KlioWin *)data;
-    if (width > 0) w->width = width;
-    if (height > 0) w->height = height;
+    bool is_fs = false;
+    if (states) {
+        uint32_t *st;
+        wl_array_for_each(st, states) {
+            if (*st == XDG_TOPLEVEL_STATE_FULLSCREEN) {
+                is_fs = true;
+            }
+        }
+    }
+    bool was_fs = w->fullscreen;
+    if (!was_fs && is_fs) {
+        w->normal_width = w->width;
+        w->normal_height = w->height;
+    }
+    w->fullscreen = is_fs;
+    if (is_fs) {
+        if (width > 0) w->width = width;
+        if (height > 0) w->height = height;
+    } else {
+        if (width > 0) {
+            w->width = width;
+        } else if (was_fs && w->normal_width > 0) {
+            w->width = w->normal_width;
+        }
+        if (height > 0) {
+            w->height = height;
+        } else if (was_fs && w->normal_height > 0) {
+            w->height = w->normal_height;
+        }
+        w->normal_width = w->width;
+        w->normal_height = w->height;
+    }
 }
 
 static void xdg_top_close(void *data, struct xdg_toplevel *top) {
@@ -1046,7 +1078,7 @@ static void layer_configure(void *data, struct zwlr_layer_surface_v1 *ls, uint32
     if (height > 0) w->height = (int32_t)height;
     w->configured = true;
     if (w->app->cbs.on_configure) {
-        w->app->cbs.on_configure(w->app->cbs.userdata, w->id, w->width, w->height, w->scale_120);
+        w->app->cbs.on_configure(w->app->cbs.userdata, w->id, w->width, w->height, w->scale_120, false);
     }
 }
 
@@ -1069,7 +1101,7 @@ static void frac_preferred_scale(void *data, struct wp_fractional_scale_v1 *fs, 
     if (scale >= 60 && scale <= 600 && scale != w->scale_120) {
         w->scale_120 = scale;
         if (w->configured && w->app->cbs.on_configure) {
-            w->app->cbs.on_configure(w->app->cbs.userdata, w->id, w->width, w->height, w->scale_120);
+            w->app->cbs.on_configure(w->app->cbs.userdata, w->id, w->width, w->height, w->scale_120, w->fullscreen);
         }
     }
 }
@@ -1089,6 +1121,8 @@ KlioWin *klio_win_create(KlioApp *app, uint64_t win_id, int kind, const char *ap
     w->kind = kind;
     w->width = width > 0 ? width : 360;
     w->height = height > 0 ? height : 320;
+    w->normal_width = w->width;
+    w->normal_height = w->height;
     w->scale_120 = 120;
     w->active_buf = -1;
 
@@ -1128,7 +1162,7 @@ KlioWin *klio_win_create(KlioApp *app, uint64_t win_id, int kind, const char *ap
         xdg_toplevel_add_listener(w->xdg_toplevel, &xdg_top_listener, w);
         if (app_id) xdg_toplevel_set_app_id(w->xdg_toplevel, app_id);
         if (title) xdg_toplevel_set_title(w->xdg_toplevel, title);
-        xdg_toplevel_set_min_size(w->xdg_toplevel, 220, 160);
+        xdg_toplevel_set_min_size(w->xdg_toplevel, 240, 160);
         if (app->deco_mgr) {
             w->decoration = zxdg_decoration_manager_v1_get_toplevel_decoration(app->deco_mgr, w->xdg_toplevel);
             zxdg_toplevel_decoration_v1_add_listener(w->decoration, &deco_listener, w);
@@ -1185,6 +1219,28 @@ void klio_win_set_title(KlioWin *win, const char *title) {
 void klio_win_start_move(KlioWin *win) {
     if (win && win->xdg_toplevel && win->app->seat) {
         xdg_toplevel_move(win->xdg_toplevel, win->app->seat, win->app->last_button_serial);
+    }
+}
+
+void klio_win_minimize(KlioWin *win) {
+    if (win && win->xdg_toplevel) {
+        xdg_toplevel_set_minimized(win->xdg_toplevel);
+        if (win->app && win->app->display) {
+            wl_display_flush(win->app->display);
+        }
+    }
+}
+
+void klio_win_set_fullscreen(KlioWin *win, bool fullscreen) {
+    if (win && win->xdg_toplevel) {
+        if (fullscreen) {
+            xdg_toplevel_set_fullscreen(win->xdg_toplevel, NULL);
+        } else {
+            xdg_toplevel_unset_fullscreen(win->xdg_toplevel);
+        }
+        if (win->app && win->app->display) {
+            wl_display_flush(win->app->display);
+        }
     }
 }
 

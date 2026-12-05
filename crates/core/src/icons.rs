@@ -19,6 +19,9 @@ pub enum Seg {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
     Plus,
+    Minimize,
+    Fullscreen,
+    Restore,
     Close,
     Archive,
     Pin,
@@ -28,6 +31,9 @@ impl Icon {
     pub const fn segments(self) -> &'static [Seg] {
         match self {
             Icon::Plus => PLUS,
+            Icon::Minimize => MINIMIZE,
+            Icon::Fullscreen => FULLSCREEN,
+            Icon::Restore => RESTORE,
             Icon::Close => CLOSE,
             Icon::Archive => ARCHIVE,
             Icon::Pin => PIN,
@@ -40,6 +46,31 @@ pub const PLUS: &[Seg] = &[
     Seg::L(12.0, 19.0),
     Seg::M(5.0, 12.0),
     Seg::L(19.0, 12.0),
+];
+pub const MINIMIZE: &[Seg] = &[Seg::M(5.0, 12.0), Seg::L(19.0, 12.0)];
+pub const FULLSCREEN: &[Seg] = &[
+    Seg::M(15.0, 3.0),
+    Seg::L(21.0, 3.0),
+    Seg::L(21.0, 9.0),
+    Seg::M(9.0, 21.0),
+    Seg::L(3.0, 21.0),
+    Seg::L(3.0, 15.0),
+    Seg::M(21.0, 3.0),
+    Seg::L(14.0, 10.0),
+    Seg::M(3.0, 21.0),
+    Seg::L(10.0, 14.0),
+];
+pub const RESTORE: &[Seg] = &[
+    Seg::M(4.0, 14.0),
+    Seg::L(10.0, 14.0),
+    Seg::L(10.0, 20.0),
+    Seg::M(20.0, 10.0),
+    Seg::L(14.0, 10.0),
+    Seg::L(14.0, 4.0),
+    Seg::M(14.0, 10.0),
+    Seg::L(21.0, 3.0),
+    Seg::M(3.0, 21.0),
+    Seg::L(10.0, 14.0),
 ];
 pub const CLOSE: &[Seg] = &[
     Seg::M(18.0, 6.0),

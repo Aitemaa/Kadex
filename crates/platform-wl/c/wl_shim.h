@@ -29,7 +29,7 @@ enum KlioCursor {
 
 typedef struct KlioCallbacks {
     void *userdata;
-    void (*on_configure)(void *ud, uint64_t win_id, int32_t width, int32_t height, uint32_t scale_120);
+    void (*on_configure)(void *ud, uint64_t win_id, int32_t width, int32_t height, uint32_t scale_120, bool fullscreen);
     void (*on_close)(void *ud, uint64_t win_id);
     void (*on_focus)(void *ud, uint64_t win_id, bool focused);
     void (*on_key)(void *ud, uint64_t win_id, uint32_t keysym, uint32_t mods, const char *utf8, size_t utf8_len, bool pressed);
@@ -56,6 +56,8 @@ KlioWin *klio_win_create(KlioApp *app, uint64_t win_id, int kind, const char *ap
 void klio_win_destroy(KlioWin *win);
 void klio_win_set_title(KlioWin *win, const char *title);
 void klio_win_start_move(KlioWin *win);
+void klio_win_minimize(KlioWin *win);
+void klio_win_set_fullscreen(KlioWin *win, bool fullscreen);
 void klio_win_set_cursor(KlioApp *app, int cursor_kind);
 
 // Clipboard & Primary Selection

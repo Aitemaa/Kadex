@@ -40,6 +40,8 @@ pub enum HdrBtn {
     New,
     Dot(usize),
     Archive,
+    Minimize,
+    Fullscreen,
     Close,
 }
 
@@ -65,11 +67,13 @@ pub enum FindFocus {
     Replace,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ViewAction {
     None,
     NewSticky,
     ArchiveSticky(String),
+    Minimize,
+    ToggleFullscreen,
     CloseOrHide,
     SaveNow,
     PaletteChanged(usize),
@@ -83,6 +87,8 @@ pub struct EditorWindow {
     pub buf: GapBuffer,
     pub width: i32,
     pub height: i32,
+    pub normal_width: i32,
+    pub normal_height: i32,
     pub scale_120: u32,
     pub palette_idx: usize,
     pub dark: bool,
@@ -94,6 +100,7 @@ pub struct EditorWindow {
 
     pub focused: bool,
     pub visible: bool,
+    pub fullscreen: bool,
     pub needs_redraw: bool,
     pub caret_visible: bool,
     pub autosave_due: Option<Instant>,
@@ -109,6 +116,7 @@ pub struct EditorWindow {
     /// Sticky header title (first line of the note), cached per buffer version.
     title_cache: Option<(u64, String)>,
     pub last_click_time: Option<Instant>,
+    pub last_header_click: Option<Instant>,
     pub click_streak: u8,
 
     // Find & Replace bar state
@@ -162,6 +170,8 @@ impl EditorWindow {
             buf,
             width,
             height,
+            normal_width: width,
+            normal_height: height,
             scale_120: 120,
             palette_idx: palette_idx % PALETTE_COUNT,
             dark,
@@ -172,6 +182,7 @@ impl EditorWindow {
             opacity,
             focused: false,
             visible: true,
+            fullscreen: false,
             needs_redraw: true,
             caret_visible: true,
             autosave_due: None,
@@ -184,6 +195,7 @@ impl EditorWindow {
             hover: None,
             title_cache: None,
             last_click_time: None,
+            last_header_click: None,
             click_streak: 0,
             find_open: false,
             replace_open: false,
@@ -283,17 +295,23 @@ impl EditorWindow {
     }
 
     /// Hit-testing of the header controls, in panel coordinates.
-    fn header_hit(&self, x: f64, y: f64) -> Option<HdrBtn> {
+    pub(crate) fn header_hit(&self, x: f64, y: f64) -> Option<HdrBtn> {
         if !self.has_header() || !(0.0..HEADER_H).contains(&y) {
             return None;
         }
         let (w, _) = self.view_size();
         let pad = self.header_pad();
-        if x >= w - 28.0 - pad {
+        if x >= w - 26.0 - pad {
             return Some(HdrBtn::Close);
         }
         if self.is_sticky() {
-            if x >= w - 52.0 - pad {
+            if x >= w - 50.0 - pad {
+                return Some(HdrBtn::Fullscreen);
+            }
+            if x >= w - 74.0 - pad {
+                return Some(HdrBtn::Minimize);
+            }
+            if x >= w - 103.0 - pad && x < w - 79.0 - pad {
                 return Some(HdrBtn::Archive);
             }
             if (4.0..=28.0).contains(&x) {
@@ -593,6 +611,7 @@ impl EditorWindow {
             } else if keysym < 128 {
                 match keysym as u8 {
                     b'n' | b'N' => return ViewAction::NewSticky,
+                    b'm' | b'M' if !shift && !self.is_overlay() => return ViewAction::Minimize,
                     b'w' | b'W' => return ViewAction::CloseOrHide,
                     b's' | b'S' => return ViewAction::SaveNow,
                     b'f' | b'F' => {
@@ -696,6 +715,10 @@ impl EditorWindow {
             return ViewAction::None;
         }
 
+        if keysym == XKB_KEY_F11 && !ctrl && !alt && !self.is_overlay() {
+            return ViewAction::ToggleFullscreen;
+        }
+
         if keysym == XKB_KEY_ESCAPE {
             if self.find_open {
                 self.find_open = false;
@@ -707,8 +730,14 @@ impl EditorWindow {
             if self.is_overlay() {
                 return ViewAction::CloseOrHide;
             }
-            self.buf.clear_selection();
-            self.needs_redraw = true;
+            if self.buf.selection().is_some() {
+                self.buf.clear_selection();
+                self.needs_redraw = true;
+                return ViewAction::None;
+            }
+            if self.fullscreen {
+                return ViewAction::ToggleFullscreen;
+            }
             return ViewAction::None;
         }
 
@@ -941,8 +970,14 @@ impl EditorWindow {
 
         // 1. Header bar clicks (Sticky & Overlay modes)
         if self.has_header() && y < HEADER_H {
-            return match self.header_hit(x, y) {
+            let hit = self.header_hit(x, y);
+            if hit.is_some() {
+                self.last_header_click = None;
+            }
+            return match hit {
                 Some(HdrBtn::Close) => ViewAction::CloseOrHide,
+                Some(HdrBtn::Fullscreen) => ViewAction::ToggleFullscreen,
+                Some(HdrBtn::Minimize) => ViewAction::Minimize,
                 Some(HdrBtn::Archive) => match &self.mode {
                     WindowMode::Sticky { note_id } => ViewAction::ArchiveSticky(note_id.clone()),
                     _ => ViewAction::None,
@@ -953,9 +988,27 @@ impl EditorWindow {
                     self.needs_redraw = true;
                     ViewAction::PaletteChanged(i)
                 }
-                None => ViewAction::StartDrag,
+                None => {
+                    if self.is_sticky() {
+                        let now = Instant::now();
+                        let is_double = self
+                            .last_header_click
+                            .map(|t| now.duration_since(t).as_millis() < 380)
+                            .unwrap_or(false);
+                        if is_double {
+                            self.last_header_click = None;
+                            return ViewAction::ToggleFullscreen;
+                        }
+                        self.last_header_click = Some(now);
+                        if self.fullscreen {
+                            return ViewAction::None;
+                        }
+                    }
+                    ViewAction::StartDrag
+                }
             };
         }
+        self.last_header_click = None;
 
         // 2. Find/Replace bar clicks
         if self.find_open && y >= self.header_height() && y < self.text_top() {
@@ -1161,7 +1214,7 @@ impl EditorWindow {
     /// `wl_shm` path and the offscreen snapshot tests.
     pub(crate) fn draw(&mut self, cr: *mut std::ffi::c_void, full_w: f64, full_h: f64) {
         let pal = self.palette();
-        let alpha = if self.is_sticky() || self.is_overlay() {
+        let alpha = if (self.is_sticky() || self.is_overlay()) && !self.fullscreen {
             self.opacity as f64
         } else {
             1.0
@@ -1428,7 +1481,17 @@ impl EditorWindow {
 
         if self.is_sticky() {
             button(16.0, Icon::Plus, HdrBtn::New);
-            button(w - 40.0 - pad, Icon::Archive, HdrBtn::Archive);
+            button(w - 91.0 - pad, Icon::Archive, HdrBtn::Archive);
+            unsafe {
+                klio_draw_rect(cr, w - 77.0 - pad, cy - 6.0, 1.0, 12.0, pal.border, 1.0);
+            }
+            button(w - 62.0 - pad, Icon::Minimize, HdrBtn::Minimize);
+            let fs_icon = if self.fullscreen {
+                Icon::Restore
+            } else {
+                Icon::Fullscreen
+            };
+            button(w - 38.0 - pad, fs_icon, HdrBtn::Fullscreen);
         }
         button(w - 14.0 - pad, Icon::Close, HdrBtn::Close);
 
@@ -1451,7 +1514,7 @@ impl EditorWindow {
         if self.is_sticky() && !title.is_empty() {
             // Between the dots and the archive button, ellipsised, in `muted`.
             let x = start + (PALETTE_COUNT as f64) * 16.0 + 4.0;
-            let room = w - 52.0 - 6.0 - x;
+            let room = w - 103.0 - 6.0 - x;
             if room > 40.0 {
                 let text = ui.ellipsize(title, UI_PT, room);
                 ui.text(&text, UI_PT, x, cy, pal.muted, 1.0);
@@ -1749,5 +1812,132 @@ fn draw_panel_shadow(cr: *mut std::ffi::c_void, w: f64, h: f64, dark: bool) {
                 a,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_sticky(w: i32, h: i32) -> EditorWindow {
+        EditorWindow::new(
+            1,
+            WindowMode::Sticky {
+                note_id: "test".into(),
+            },
+            std::ptr::null_mut(),
+            "Hello world",
+            w,
+            h,
+            0,
+            true,
+            String::from("monospace"),
+            11.5,
+            true,
+            0.96,
+        )
+    }
+
+    #[test]
+    fn header_hit_targets_all_window_controls() {
+        let win = test_sticky(360, 320);
+        let y = HEADER_H * 0.5;
+        assert_eq!(win.header_hit(16.0, y), Some(HdrBtn::New));
+        assert_eq!(win.header_hit(36.0, y), Some(HdrBtn::Dot(0)));
+        assert_eq!(win.header_hit(360.0 - 91.0, y), Some(HdrBtn::Archive));
+        assert_eq!(win.header_hit(360.0 - 77.0, y), None); // divider gap
+        assert_eq!(win.header_hit(360.0 - 62.0, y), Some(HdrBtn::Minimize));
+        assert_eq!(win.header_hit(360.0 - 38.0, y), Some(HdrBtn::Fullscreen));
+        assert_eq!(win.header_hit(360.0 - 14.0, y), Some(HdrBtn::Close));
+    }
+
+    #[test]
+    fn overlay_header_excludes_minimize_and_fullscreen() {
+        let win = EditorWindow::new(
+            2,
+            WindowMode::Overlay {
+                note_id: "scratchpad".into(),
+            },
+            std::ptr::null_mut(),
+            "",
+            560 + 2 * OVERLAY_INSET,
+            380 + 2 * OVERLAY_INSET,
+            0,
+            true,
+            String::from("monospace"),
+            11.5,
+            true,
+            0.96,
+        );
+        let (vw, _) = win.view_size();
+        let pad = win.header_pad();
+        let y = HEADER_H * 0.5;
+        assert_eq!(win.header_hit(vw - 14.0 - pad, y), Some(HdrBtn::Close));
+        assert_eq!(win.header_hit(vw - 38.0 - pad, y), None);
+        assert_eq!(win.header_hit(vw - 62.0 - pad, y), None);
+    }
+
+    #[test]
+    fn header_clicks_and_double_click_trigger_actions() {
+        let mut win = test_sticky(360, 320);
+        let y = HEADER_H * 0.5;
+        let null_app = std::ptr::null_mut();
+
+        assert_eq!(
+            win.handle_pointer_button(null_app, BTN_LEFT, true, 0, 360.0 - 62.0, y, 500),
+            ViewAction::Minimize
+        );
+        assert_eq!(
+            win.handle_pointer_button(null_app, BTN_LEFT, true, 0, 360.0 - 38.0, y, 500),
+            ViewAction::ToggleFullscreen
+        );
+
+        // Single click on drag area starts drag; immediate second click toggles fullscreen.
+        assert_eq!(
+            win.handle_pointer_button(null_app, BTN_LEFT, true, 0, 180.0, y, 500),
+            ViewAction::StartDrag
+        );
+        assert_eq!(
+            win.handle_pointer_button(null_app, BTN_LEFT, true, 0, 180.0, y, 500),
+            ViewAction::ToggleFullscreen
+        );
+
+        // While fullscreen, single click on drag area does not start a drag, double-click exits.
+        win.fullscreen = true;
+        assert_eq!(
+            win.handle_pointer_button(null_app, BTN_LEFT, true, 0, 180.0, y, 500),
+            ViewAction::None
+        );
+        assert_eq!(
+            win.handle_pointer_button(null_app, BTN_LEFT, true, 0, 180.0, y, 500),
+            ViewAction::ToggleFullscreen
+        );
+    }
+
+    #[test]
+    fn keyboard_shortcuts_for_fullscreen_and_minimize() {
+        let mut win = test_sticky(360, 320);
+        let null_app = std::ptr::null_mut();
+
+        assert_eq!(
+            win.handle_key(null_app, XKB_KEY_F11, 0, "", 500),
+            ViewAction::ToggleFullscreen
+        );
+        assert_eq!(
+            win.handle_key(null_app, b'm' as u32, KLIO_MOD_CTRL, "", 500),
+            ViewAction::Minimize
+        );
+        // Esc clears selection first, then exits fullscreen when fullscreen is active.
+        win.fullscreen = true;
+        win.buf.select_range(0, 5);
+        assert_eq!(
+            win.handle_key(null_app, XKB_KEY_ESCAPE, 0, "", 500),
+            ViewAction::None
+        );
+        assert!(win.buf.selection().is_none());
+        assert_eq!(
+            win.handle_key(null_app, XKB_KEY_ESCAPE, 0, "", 500),
+            ViewAction::ToggleFullscreen
+        );
     }
 }

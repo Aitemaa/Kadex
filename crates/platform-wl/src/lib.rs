@@ -316,6 +316,9 @@ impl Daemon {
                 }
                 self.windows[i].visible = false;
                 self.windows[i].focused = false;
+                self.windows[i].fullscreen = false;
+                self.windows[i].width = self.windows[i].normal_width;
+                self.windows[i].height = self.windows[i].normal_height;
             }
         }
         self.sticky_visible = false;
@@ -484,9 +487,23 @@ impl Daemon {
                     }
                 }
             }
-            ViewAction::StartDrag => {
+            ViewAction::Minimize => {
                 if let Some(w) = self.windows.iter().find(|w| w.id == win_id) {
                     if !w.handle.is_null() {
+                        unsafe { klio_win_minimize(w.handle) };
+                    }
+                }
+            }
+            ViewAction::ToggleFullscreen => {
+                if let Some(w) = self.windows.iter().find(|w| w.id == win_id) {
+                    if !w.handle.is_null() {
+                        unsafe { klio_win_set_fullscreen(w.handle, !w.fullscreen) };
+                    }
+                }
+            }
+            ViewAction::StartDrag => {
+                if let Some(w) = self.windows.iter().find(|w| w.id == win_id) {
+                    if !w.handle.is_null() && !w.fullscreen {
                         unsafe { klio_win_start_move(w.handle) };
                     }
                 }
@@ -508,6 +525,9 @@ impl Daemon {
                 }
                 self.windows[pos].visible = false;
                 self.windows[pos].focused = false;
+                self.windows[pos].fullscreen = false;
+                self.windows[pos].width = self.windows[pos].normal_width;
+                self.windows[pos].height = self.windows[pos].normal_height;
                 self.sticky_visible = self.windows.iter().any(|w| w.is_sticky() && w.visible);
                 self.active_repeat = None;
             }
@@ -619,18 +639,30 @@ impl Daemon {
 }
 
 // ---- C -> Rust Callbacks ----
-extern "C" fn cb_configure(ud: *mut c_void, win_id: u64, width: i32, height: i32, scale_120: u32) {
+extern "C" fn cb_configure(
+    ud: *mut c_void,
+    win_id: u64,
+    width: i32,
+    height: i32,
+    scale_120: u32,
+    fullscreen: bool,
+) {
     let d = unsafe { &mut *(ud as *mut Daemon) };
     if let Some(w) = d.find_win_mut(win_id) {
         w.width = width;
         w.height = height;
         w.scale_120 = scale_120;
+        w.fullscreen = fullscreen;
         w.needs_redraw = true;
-        if let WindowMode::Sticky { note_id } = &w.mode {
-            let note_id = note_id.clone();
-            if let Some(st) = d.storage.state.notes.get_mut(&note_id) {
-                st.width = width as u32;
-                st.height = height as u32;
+        if !fullscreen {
+            w.normal_width = width;
+            w.normal_height = height;
+            if let WindowMode::Sticky { note_id } = &w.mode {
+                let note_id = note_id.clone();
+                if let Some(st) = d.storage.state.notes.get_mut(&note_id) {
+                    st.width = width as u32;
+                    st.height = height as u32;
+                }
             }
         }
     }

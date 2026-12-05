@@ -13,15 +13,15 @@ use klio_core::storage::{Encoding, LineEnding};
 use windows_sys::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{
     DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR,
-    DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND,
 };
 use windows_sys::Win32::Graphics::Gdi::{
     AddFontMemResourceEx, BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC,
     CreateFontW, CreateSolidBrush, DeleteDC, DeleteObject, DrawTextW, EndPaint, FillRect,
-    InvalidateRect, RemoveFontMemResourceEx, SelectObject, SetBkMode, SetTextColor,
-    CLEARTYPE_QUALITY, DEFAULT_CHARSET, DEFAULT_PITCH, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX,
-    DT_SINGLELINE, DT_VCENTER, FF_DONTCARE, FW_NORMAL, HBRUSH, HFONT, OUT_DEFAULT_PRECIS,
-    PAINTSTRUCT, SRCCOPY, TRANSPARENT,
+    GetMonitorInfoW, InvalidateRect, MonitorFromWindow, RemoveFontMemResourceEx, SelectObject,
+    SetBkMode, SetTextColor, CLEARTYPE_QUALITY, DEFAULT_CHARSET, DEFAULT_PITCH, DT_END_ELLIPSIS,
+    DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, FF_DONTCARE, FW_NORMAL, HBRUSH, HFONT,
+    MONITORINFO, MONITOR_DEFAULTTONEAREST, OUT_DEFAULT_PRECIS, PAINTSTRUCT, SRCCOPY, TRANSPARENT,
 };
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, LoadLibraryW};
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
@@ -66,13 +66,16 @@ struct CHARFORMAT2W {
     bUnderlineColor: u8,
 }
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, GetClientRect, GetWindowLongPtrW, GetWindowRect,
-    GetWindowTextLengthW, GetWindowTextW, IsWindowVisible, KillTimer, MoveWindow, SendMessageW,
-    SetForegroundWindow, SetLayeredWindowAttributes, SetTimer, SetWindowLongPtrW, SetWindowPos,
+    CreateWindowExW, DestroyWindow, GetClientRect, GetWindowLongPtrW, GetWindowLongW,
+    GetWindowPlacement, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, IsIconic,
+    IsWindowVisible, IsZoomed, KillTimer, MoveWindow, SendMessageW, SetForegroundWindow,
+    SetLayeredWindowAttributes, SetTimer, SetWindowLongPtrW, SetWindowLongW, SetWindowPos,
     SetWindowTextW, ShowWindow, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE, ES_NOHIDESEL,
-    GWLP_USERDATA, HTCAPTION, HWND_NOTOPMOST, HWND_TOPMOST, LWA_ALPHA, SWP_NOMOVE, SWP_NOSIZE,
-    SW_HIDE, SW_SHOW, WM_NCLBUTTONDOWN, WM_SETFONT, WS_CHILD, WS_CLIPCHILDREN, WS_EX_LAYERED,
-    WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_THICKFRAME, WS_VISIBLE, WS_VSCROLL,
+    GWLP_USERDATA, GWL_STYLE, HTCAPTION, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, LWA_ALPHA,
+    SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE,
+    SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOW, WINDOWPLACEMENT, WM_NCLBUTTONDOWN, WM_SETFONT,
+    WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN, WS_EX_LAYERED, WS_EX_TOPMOST, WS_MAXIMIZE,
+    WS_MINIMIZEBOX, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_THICKFRAME, WS_VISIBLE, WS_VSCROLL,
 };
 
 use crate::gdip::{argb, Canvas};
@@ -158,6 +161,10 @@ pub struct NoteWindow {
     pub palette_idx: usize,
     pub dark: bool,
     pub pinned: bool,
+    pub fullscreen: bool,
+    pub restore_rect: Option<RECT>,
+    pub restore_style: u32,
+    pub restore_maximized: bool,
     #[allow(dead_code)]
     pub word_wrap: bool,
     pub dirty: bool,
@@ -211,7 +218,11 @@ impl NoteWindow {
                 (&dark_val as *const i32) as *const c_void,
                 std::mem::size_of::<i32>() as u32,
             );
-            let corner = DWMWCP_ROUND;
+            let corner = if self.fullscreen {
+                DWMWCP_DONOTROUND
+            } else {
+                DWMWCP_ROUND
+            };
             let _ = DwmSetWindowAttribute(
                 self.hwnd,
                 DWMWA_WINDOW_CORNER_PREFERENCE as u32,
@@ -349,10 +360,123 @@ impl NoteWindow {
 
     pub fn apply_opacity(&self) {
         if self.is_sticky() {
-            let alpha = (self.opacity.clamp(0.3, 1.0) * 255.0).round() as u8;
+            let alpha = if self.fullscreen {
+                255
+            } else {
+                (self.opacity.clamp(0.3, 1.0) * 255.0).round() as u8
+            };
             unsafe {
                 SetLayeredWindowAttributes(self.hwnd, 0, alpha, LWA_ALPHA);
             }
+        }
+    }
+
+    pub fn min_track_size(&self) -> (i32, i32) {
+        let k = self.dpi_scale();
+        ((260.0 * k).round() as i32, (160.0 * k).round() as i32)
+    }
+
+    pub fn is_minimized(&self) -> bool {
+        unsafe { IsIconic(self.hwnd) != 0 }
+    }
+
+    pub fn minimize(&self) {
+        unsafe {
+            ShowWindow(self.hwnd, SW_MINIMIZE);
+        }
+    }
+
+    pub fn toggle_fullscreen(&mut self) {
+        unsafe {
+            if !self.fullscreen {
+                if IsIconic(self.hwnd) != 0 {
+                    ShowWindow(self.hwnd, SW_RESTORE);
+                }
+                self.restore_maximized = IsZoomed(self.hwnd) != 0;
+                self.restore_style = GetWindowLongW(self.hwnd, GWL_STYLE) as u32;
+                let rc = if self.restore_maximized {
+                    let mut wp: WINDOWPLACEMENT = std::mem::zeroed();
+                    wp.length = std::mem::size_of::<WINDOWPLACEMENT>() as u32;
+                    if GetWindowPlacement(self.hwnd, &mut wp) != 0 {
+                        wp.rcNormalPosition
+                    } else {
+                        self.normal_rect()
+                    }
+                } else {
+                    self.normal_rect()
+                };
+                self.restore_rect = Some(rc);
+
+                let hmon = MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTONEAREST);
+                let mut mi: MONITORINFO = std::mem::zeroed();
+                mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+                if GetMonitorInfoW(hmon, &mut mi) == 0 {
+                    return;
+                }
+
+                self.fullscreen = true;
+                let fs_style =
+                    (self.restore_style & !(WS_CAPTION | WS_THICKFRAME | WS_MAXIMIZE)) | WS_POPUP;
+                SetWindowLongW(self.hwnd, GWL_STYLE, fs_style as i32);
+
+                let corner = DWMWCP_DONOTROUND;
+                let _ = DwmSetWindowAttribute(
+                    self.hwnd,
+                    DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+                    (&corner as *const i32) as *const c_void,
+                    std::mem::size_of::<i32>() as u32,
+                );
+                self.apply_opacity();
+
+                let m = mi.rcMonitor;
+                let z = if self.pinned { HWND_TOPMOST } else { HWND_TOP };
+                SetWindowPos(
+                    self.hwnd,
+                    z,
+                    m.left,
+                    m.top,
+                    m.right - m.left,
+                    m.bottom - m.top,
+                    SWP_NOOWNERZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW,
+                );
+            } else {
+                self.fullscreen = false;
+                let style = self.restore_style & !WS_MAXIMIZE;
+                SetWindowLongW(self.hwnd, GWL_STYLE, style as i32);
+
+                let corner = DWMWCP_ROUND;
+                let _ = DwmSetWindowAttribute(
+                    self.hwnd,
+                    DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+                    (&corner as *const i32) as *const c_void,
+                    std::mem::size_of::<i32>() as u32,
+                );
+                self.apply_opacity();
+
+                if let Some(r) = self.restore_rect.take() {
+                    let z = if self.pinned {
+                        HWND_TOPMOST
+                    } else {
+                        HWND_NOTOPMOST
+                    };
+                    let (min_w, min_h) = self.min_track_size();
+                    SetWindowPos(
+                        self.hwnd,
+                        z,
+                        r.left,
+                        r.top,
+                        (r.right - r.left).max(min_w),
+                        (r.bottom - r.top).max(min_h),
+                        SWP_NOOWNERZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW,
+                    );
+                }
+                if self.restore_maximized {
+                    self.restore_maximized = false;
+                    ShowWindow(self.hwnd, SW_MAXIMIZE);
+                }
+            }
+            self.layout_children();
+            self.invalidate_header();
         }
     }
 
@@ -458,17 +582,33 @@ impl NoteWindow {
         }
     }
 
-    pub fn rect(&self) -> (i32, i32, u32, u32) {
+    fn normal_rect(&self) -> RECT {
         unsafe {
+            if IsIconic(self.hwnd) != 0 {
+                let mut wp: WINDOWPLACEMENT = std::mem::zeroed();
+                wp.length = std::mem::size_of::<WINDOWPLACEMENT>() as u32;
+                if GetWindowPlacement(self.hwnd, &mut wp) != 0 {
+                    return wp.rcNormalPosition;
+                }
+            }
             let mut rc: RECT = std::mem::zeroed();
             GetWindowRect(self.hwnd, &mut rc);
-            (
-                rc.left,
-                rc.top,
-                (rc.right - rc.left).max(220) as u32,
-                (rc.bottom - rc.top).max(160) as u32,
-            )
+            rc
         }
+    }
+
+    pub fn rect(&self) -> (i32, i32, u32, u32) {
+        let rc = if self.fullscreen {
+            self.restore_rect.unwrap_or_else(|| self.normal_rect())
+        } else {
+            self.normal_rect()
+        };
+        (
+            rc.left,
+            rc.top,
+            (rc.right - rc.left).max(260) as u32,
+            (rc.bottom - rc.top).max(160) as u32,
+        )
     }
 
     pub fn is_visible(&self) -> bool {
@@ -486,7 +626,16 @@ impl NoteWindow {
 
     pub fn show(&self, visible: bool) {
         unsafe {
-            ShowWindow(self.hwnd, if visible { SW_SHOW } else { SW_HIDE });
+            if visible {
+                let cmd = if IsIconic(self.hwnd) != 0 {
+                    SW_RESTORE
+                } else {
+                    SW_SHOW
+                };
+                ShowWindow(self.hwnd, cmd);
+            } else {
+                ShowWindow(self.hwnd, SW_HIDE);
+            }
         }
     }
 
@@ -536,7 +685,7 @@ impl NoteWindow {
             // Title: first line of the note, Archivo Medium, `muted`, ellipsised.
             let wf = w as f32 / k;
             let title_left = (self.dots_start() + PALETTE_COUNT as f32 * 16.0 + 4.0) * k;
-            let title_right = (wf - 76.0 - 6.0) * k;
+            let title_right = (wf - 127.0 - 6.0) * k;
             if !self.title.is_empty()
                 && title_right - title_left > 40.0 * k
                 && !self.ui_font.is_null()
@@ -588,8 +737,26 @@ impl NoteWindow {
                     g.stroke_icon(icon, cx, cy, ICON_PX * k, argb(color, 255));
                 };
                 button(16.0, Icon::Plus, HeaderHit::New, false);
-                button(wf - 64.0, Icon::Pin, HeaderHit::Pin, self.pinned);
-                button(wf - 40.0, Icon::Archive, HeaderHit::Archive, false);
+                button(wf - 115.0, Icon::Pin, HeaderHit::Pin, self.pinned);
+                button(wf - 91.0, Icon::Archive, HeaderHit::Archive, false);
+                let div_x = ((wf - 77.0) * k).round() as i32;
+                let div_y = (cy - 6.0 * k).round() as i32;
+                fill(
+                    RECT {
+                        left: div_x,
+                        top: div_y,
+                        right: div_x + (k.round() as i32).max(1),
+                        bottom: div_y + (12.0 * k).round() as i32,
+                    },
+                    pal.border,
+                );
+                button(wf - 62.0, Icon::Minimize, HeaderHit::Minimize, false);
+                let fs_icon = if self.fullscreen {
+                    Icon::Restore
+                } else {
+                    Icon::Fullscreen
+                };
+                button(wf - 38.0, fs_icon, HeaderHit::Fullscreen, false);
                 button(wf - 14.0, Icon::Close, HeaderHit::Close, false);
 
                 // Palette dots: accent fill, 1 px `line_strong` ring; active = `text` halo.
@@ -631,13 +798,22 @@ impl NoteWindow {
             let mut rc: RECT = std::mem::zeroed();
             GetClientRect(self.hwnd, &mut rc);
             let w = rc.right as f32 / k;
-            if x >= w - 28.0 {
+            if x >= w - 26.0 {
                 return HeaderHit::Close;
             }
-            if x >= w - 52.0 {
+            if x >= w - 50.0 {
+                return HeaderHit::Fullscreen;
+            }
+            if x >= w - 74.0 {
+                return HeaderHit::Minimize;
+            }
+            if x >= w - 79.0 {
+                return HeaderHit::Drag;
+            }
+            if x >= w - 103.0 {
                 return HeaderHit::Archive;
             }
-            if x >= w - 76.0 {
+            if x >= w - 127.0 {
                 return HeaderHit::Pin;
             }
             if (4.0..=26.0).contains(&x) {
@@ -699,6 +875,8 @@ pub enum HeaderHit {
     Palette(usize),
     Pin,
     Archive,
+    Minimize,
+    Fullscreen,
     Close,
     Drag,
 }
@@ -753,7 +931,7 @@ pub fn create_note_window(
     let title_w = to_wide_null(title);
 
     let style = if is_sticky {
-        WS_POPUP | WS_THICKFRAME | WS_CLIPCHILDREN | WS_VISIBLE
+        WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_CLIPCHILDREN | WS_VISIBLE
     } else {
         WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_VISIBLE
     };
@@ -820,6 +998,10 @@ pub fn create_note_window(
             palette_idx: palette_idx % PALETTE_COUNT,
             dark,
             pinned,
+            fullscreen: false,
+            restore_rect: None,
+            restore_style: 0,
+            restore_maximized: false,
             word_wrap,
             dirty: false,
             font_family,

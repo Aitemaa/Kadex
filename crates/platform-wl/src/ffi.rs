@@ -50,11 +50,12 @@ pub const XKB_KEY_PAGE_DOWN: u32 = 0xff56;
 pub const XKB_KEY_END: u32 = 0xff57;
 pub const XKB_KEY_KP_ENTER: u32 = 0xff8d;
 pub const XKB_KEY_F3: u32 = 0xffc0;
+pub const XKB_KEY_F11: u32 = 0xffc8;
 
 #[repr(C)]
 pub struct KlioCallbacks {
     pub userdata: *mut c_void,
-    pub on_configure: Option<extern "C" fn(*mut c_void, u64, i32, i32, u32)>,
+    pub on_configure: Option<extern "C" fn(*mut c_void, u64, i32, i32, u32, bool)>,
     pub on_close: Option<extern "C" fn(*mut c_void, u64)>,
     pub on_focus: Option<extern "C" fn(*mut c_void, u64, bool)>,
     pub on_key: Option<extern "C" fn(*mut c_void, u64, u32, u32, *const c_char, usize, bool)>,
@@ -97,6 +98,8 @@ extern "C" {
     pub fn klio_win_destroy(win: *mut KlioWin);
     pub fn klio_win_set_title(win: *mut KlioWin, title: *const c_char);
     pub fn klio_win_start_move(win: *mut KlioWin);
+    pub fn klio_win_minimize(win: *mut KlioWin);
+    pub fn klio_win_set_fullscreen(win: *mut KlioWin, fullscreen: bool);
     pub fn klio_win_set_cursor(app: *mut KlioApp, cursor_kind: c_int);
 
     pub fn klio_clipboard_set(app: *mut KlioApp, utf8: *const c_char, len: usize, primary: bool);

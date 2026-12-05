@@ -148,9 +148,11 @@ fn snapshots() {
                 // hover states on a few so they can be inspected
                 w.hover = match p {
                     0 => Some(HdrBtn::Close),
-                    1 => Some(HdrBtn::Archive),
-                    2 => Some(HdrBtn::New),
-                    3 => Some(HdrBtn::Dot(4)),
+                    1 => Some(HdrBtn::Fullscreen),
+                    2 => Some(HdrBtn::Minimize),
+                    3 => Some(HdrBtn::Archive),
+                    4 => Some(HdrBtn::New),
+                    5 => Some(HdrBtn::Dot(4)),
                     _ => None,
                 };
                 render(&mut w, 1.0, bg)
@@ -185,6 +187,12 @@ fn snapshots() {
         w.hover = hover;
         render(&mut w, 2.0, if dark { dark_bg } else { light_bg }).save(&dir.join(file));
     }
+
+    // Fullscreen state at 2x (shows Restore icon instead of Fullscreen icon).
+    let mut fs_win = sticky(0, true);
+    fs_win.fullscreen = true;
+    fs_win.hover = Some(HdrBtn::Fullscreen);
+    render(&mut fs_win, 2.0, dark_bg).save(&dir.join("sticky-graphite-dark-fullscreen@2x.png"));
 
     // Long first line: the header title is ellipsised; narrow note drops it entirely.
     let long = "A very long first line that can never fit into the header bar\nBody text";

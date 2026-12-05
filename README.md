@@ -72,7 +72,7 @@ Measured live on CachyOS + Niri (`WAYLAND_DISPLAY=wayland-1`, zero XWayland):
 ## Features
 
 - **Dual Mode:**
-  - **Sticky Mode** (`app_id: klio.sticky`): Compact 28 px header bar with 6 curated dark/light palettes, lucide-style icon buttons (new note, archive, pin on Windows, hide), the note's first line as title, drag-to-move, and crash-safe debounced auto-save (500 ms + immediate flush on focus loss and `SIGTERM`/`SIGINT`/`WM_ENDSESSION`).
+  - **Sticky Mode** (`app_id: klio.sticky`): Compact 28 px header bar with 6 curated dark/light palettes, lucide-style icon buttons (new note, pin on Windows, archive, minimize, fullscreen/restore, hide), the note's first line as title, drag-to-move (double-click to toggle fullscreen), and crash-safe debounced auto-save (500 ms + immediate flush on focus loss and `SIGTERM`/`SIGINT`/`WM_ENDSESSION`).
   - **File Mode** (`app_id: klio.editor`): Tiles natively in Niri columns (respects `prefer-no-csd`), preserves UTF-8 / UTF-8 BOM / UTF-16 LE/BE and `LF`/`CRLF`, dirty `*` title indicator, and bottom status bar (`Ln/Col`, encoding, EOL, wrap, zoom).
   - **Overlay Scratchpad** (`klio overlay`): Centered Wayland `zwlr_layer_shell_v1` top-layer scratchpad floating above all Niri workspaces, drawn as a rounded panel with a soft shadow; dismisses on `Esc`.
 - **Editor Essentials:**
@@ -206,7 +206,9 @@ cargo build --release --target x86_64-pc-windows-msvc
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Zoom in / out / reset *(or `Ctrl+Wheel`)* |
 | `Ctrl+Enter` | Toggle markdown checkbox (`- [ ] ` ↔ `- [x] `) |
 | `Ctrl+T` *(Windows)* | Toggle always-on-top pin |
-| `Esc` | Close Find bar / dismiss Overlay scratchpad |
+| `F11` | Toggle fullscreen *(or double-click sticky header)* |
+| `Ctrl+M` | Minimize window |
+| `Esc` | Close Find bar / dismiss Overlay / exit fullscreen |
 
 ---
 
