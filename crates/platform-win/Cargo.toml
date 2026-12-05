@@ -1,6 +1,6 @@
 [package]
 name = "klio-platform-win"
-version = "0.1.3"
+version = "0.1.4"
 edition = "2021"
 authors = ["Ignatius Karel"]
 description = "Pure Win32 + MSFTEDIT_CLASS (RichEdit) + GDI + DWM frontend for Klio Pad"

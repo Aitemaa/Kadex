@@ -1,6 +1,6 @@
 # Maintainer: Ignatius Karel <https://github.com/Aitemaa/Klio>
 pkgname=klio
-pkgver=0.1.3
+pkgver=0.1.4
 pkgrel=1
 pkgdesc="Klio Pad — ultra-lean native Rust Notepad & Sticky Notes for Wayland/Niri (wl_shm + Pango/Cairo)"
 arch=('x86_64')
